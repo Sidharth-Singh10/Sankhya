@@ -8,6 +8,51 @@ Ask a question about a company, compare it with a benchmark, or investigate
 portfolio risk. Specialist agents gather evidence while TypeScript tools
 calculate indicators, returns and risk measures. Sankhya does not place orders.
 
+## Investment philosophy
+
+> **Accumulate selectively, hold patiently, and reconsider ownership when the underlying business deteriorates.**
+
+Sankhya takes a **five-year or longer** view. It asks two separate questions:
+is this a good price to add, and does the investment still deserve a place
+in the portfolio?
+
+- **Accumulate selectively.** Look for a margin of safety and confirm the
+  entry conditions. A price touching a research zone prompts a check.
+- **Hold patiently.** An expensive valuation can put additions on hold
+  while the case for owning the business remains intact.
+- **Reconsider ownership.** Distinguish a temporary earnings setback from
+  lasting damage to earning power, financial strength or competitive position.
+  An exit review requires independently verified evidence of a structural
+  change. A price decline alone is insufficient.
+
+The [ownership framework](docs/india-data.md#long-term-ownership) tracks
+five states: **Accumulate**, **Hold**, **Caution**, **Reassess** and
+**Exit review**. The investor makes the final decision.
+
+## Architecture
+
+The research CLI works on its own. The diagram shows how the optional
+Python modules and a private companion deployment extend it for monitoring.
+
+```mermaid
+flowchart TD
+    Market["Prices, benchmarks and macro data"] --> Tools["TypeScript data tools"]
+    Filings["Exchange filings and issuer reports"] --> Evidence["Python evidence and risk modules"]
+    Portfolio["Private holdings and watchlist"] --> Jobs["Hermes scheduler"]
+    Tools --> CLI["TradingAgents research CLI"]
+    Evidence --> CLI
+    Jobs --> CLI
+    CLI --> Report["On-demand research report"]
+    CLI -->|Scheduled review| Review["Verify proposals against official NSE data"]
+    Review --> Entry["Entry rules and invalidations"]
+    Review -->|Holdings only| Thesis["Long-term ownership assessment"]
+    Entry --> Monitor["Apply safeguards and suppress duplicate alerts"]
+    Thesis --> Monitor
+    Monitor --> Alerts["Telegram alerts and summaries"]
+    Monitor --> Archive["Private decision history"]
+    Archive --> Replay["Signal replay and outcome evaluation"]
+```
+
 ## Run from source
 
 Use Node.js 22 or later, npm and a supported model provider.

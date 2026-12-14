@@ -133,6 +133,40 @@ including the initial close needed for the first return.
   10% sector decline holds other sectors flat. Do not combine the scenarios.
   Qualitative shared drivers flag possible overlap, not directional forecasts.
 
+## Long-term ownership
+
+`india.thesis.assess` evaluates a held instrument against a fixed rationale
+and its principal risks. The companion uses a five-year or longer horizon.
+A research baseline is not a reconstruction of the investor's purchase
+decision. A changed baseline needs a new record. Watchlist names have no
+ownership state.
+
+| State       | Interpretation                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Accumulate  | Intact case, attractive valuation, verified close in a reviewed zone and no existing block. Tranche confirmation is still required. |
+| Hold        | Intact case without an accumulation setup. An expensive valuation suspends additions.                                               |
+| Caution     | Uncertain impact or incomplete evidence. Existing safeguards and manual review conditions still apply.                              |
+| Reassess    | Adverse research, material disclosure or possible deterioration. Suspend additions until fresh evidence supports recovery.          |
+| Exit review | A separately reviewed structural break requires an ownership decision. Keep additions blocked until explicitly resolved.            |
+
+Supply a dated `sources` map of archive keys to `date` and `url`. Proposals
+include `condition`, `duration`, `valuation`, `change`, `consequence`,
+`recovery` and `refs` (archive keys). References establish provenance, not
+the truth of model commentary. Future, missing or older-than-150-day
+references cannot support an intact classification. Use stricter upstream
+freshness checks for short-lived observations such as ETF tracking data.
+Repeated daily opinions on the same evidence cannot clear Reassess.
+
+Only a separate trusted `review` can establish a structural break. Supply
+`symbol`, `reviewed_on` (session), `date` (evidence date), `url`, `driver`
+(`governance`, `solvency`, `franchise`, `fund_mandate` or `earning_power`),
+`finding` (`structural_break` or `resolved`), `change`, `consequence` and
+`recovery`. A resolution must match the original driver and have current,
+intact research. Never source this object from model output. A price
+invalidation can stop additions but cannot by itself open an exit review.
+`summary` explains the rationale, change, continuing risk and recovery test
+on escalation. Reports are for review only; no order is generated.
+
 ## Signal evaluation
 
 `india.evaluation.record` captures the inputs used by the monitor, pre- and

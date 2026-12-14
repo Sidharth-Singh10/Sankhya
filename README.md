@@ -137,7 +137,8 @@ ratios, TRAI subscriptions, World Bank commodity prices and issuer ETF data.
 See the [sector input contracts](docs/india-data.md#sector-research).
 The companion research run also uses [Indian macro and risk analytics](docs/india-data.md#market-and-portfolio-context)
 to compare a holding or watchlist name with current exposures, market
-conditions and sector benchmarks. [Signal evaluation](docs/india-data.md#signal-evaluation)
+conditions and sector benchmarks. [Long-term ownership reviews](docs/india-data.md#long-term-ownership)
+track the investment case separately from entry alerts. [Signal evaluation](docs/india-data.md#signal-evaluation)
 replays captured decisions and measures subsequent price paths. Live
 observations and retrospective simulations have separate reports. The
 [research roadmap](docs/india-research-roadmap.md) tracks milestones, candidate

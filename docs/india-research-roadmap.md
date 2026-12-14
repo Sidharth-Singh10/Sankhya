@@ -154,6 +154,14 @@ and deduplication. No unverified confirmation or automated order is allowed.
       records before reporting notification reliability. Do not infer strategy
       effectiveness from simulations or missing historical alerts.
 
+## Long-term ownership monitoring
+
+- [x] Preserve a holding-specific research baseline and compare dated
+      developments, expected duration, recovery evidence and continuing risks.
+- [x] Separate [ownership states](india-data.md#long-term-ownership) from
+      technical entry conditions. Require independent structural evidence
+      for exit reviews and retain unresolved findings.
+
 ### Sector inputs for phase 5
 
 | Sector          | Evidence to collect                                                                  | Candidate sources                           |

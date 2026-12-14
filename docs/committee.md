@@ -26,7 +26,36 @@ discovery; restrictions and timing come only from the verified packet.
 result, route, unique sessions, escalation path and evidence references.
 It cannot establish that prose correctly interprets the cited facts.
 Keep results private and review manually. No live alert or order writer is
-connected.
+connected to the research process.
+
+## Investment and monitoring handoff
+
+`india.investment.build` joins a completed, audited native session with
+the exact QARP, evidence, NSE close, corporate action and portfolio inputs.
+It recomputes cited quality weights, sector valuations, the hurdle and
+three five-year scenarios. Ownership is read from the reviewed thesis;
+watchlist names remain `not_held`. A wait decision is not an exit signal.
+
+The experimental support rule looks for two five-bar swing lows at least
+five sessions apart, within 1.5% of each other, in the preceding 60
+official sessions. The observation bar is excluded. No subsequent close
+after the second test may break the lower bound. Keep at most three
+non-overlapping pullbacks within 30% below the close. A technical support
+is not a buying zone. The entire range must meet the base return hurdle
+and avoid nominal loss in the bear scenario. These parameters are
+uncalibrated research assumptions. A quality score below 80, missing or
+conflicting evidence, restrictions and unresolved thesis issues block
+entries. Existing ranges and confirmation bindings cannot be rewritten.
+Initial proposals require a lower invalidation and manual review.
+
+`investment.handoff` requires an exact manually reviewed plan hash, a
+fresh unchanged portfolio, unchanged strategy, sector valuation support
+and the next verified exchange session. The private adapter also binds
+the reviewed financial assumptions and rejects replays. The existing
+monitor evaluates authorized tranches, keeps invalidations active and
+formats review messages for Hermes. Use the existing delivery path, not
+a second scheduler. A simulated message is not a delivery receipt.
+ETFs and BSE-only instruments retain their dedicated monitoring paths.
 
 ## Optional benchmark: paired research review
 

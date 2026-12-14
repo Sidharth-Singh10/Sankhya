@@ -375,6 +375,11 @@ export function yahooProvider(
     const estimates = ((result.earningsTrend as { trend?: Record<string, unknown>[] } | undefined)?.trend ??
       []) as Record<string, unknown>[];
     const period = (name: string) => estimates.find((one) => one.period === name);
+    const fiscalEnd = (name: string) => {
+      const end = period(name)?.endDate;
+      if (end instanceof Date && Number.isFinite(end.getTime())) return end.toISOString().slice(0, 10);
+      return typeof end === "string" && /^\d{4}-\d{2}-\d{2}$/.test(end) ? end : null;
+    };
     const percent = (value: unknown): number | null => {
       if (typeof value !== "number" || !Number.isFinite(value)) return null;
       return Math.round((Math.abs(value) < 5 ? value * 100 : value) * 100) / 100;
@@ -419,6 +424,15 @@ export function yahooProvider(
       eps_estimate: {
         current_year: number((period("0y")?.earningsEstimate as { avg?: unknown } | undefined)?.avg),
         next_year: number((period("+1y")?.earningsEstimate as { avg?: unknown } | undefined)?.avg),
+      },
+      eps_fiscal_end: { current_year: fiscalEnd("0y"), next_year: fiscalEnd("+1y") },
+      eps_analysts: {
+        current_year: number(
+          (period("0y")?.earningsEstimate as { numberOfAnalysts?: unknown })?.numberOfAnalysts,
+        ),
+        next_year: number(
+          (period("+1y")?.earningsEstimate as { numberOfAnalysts?: unknown })?.numberOfAnalysts,
+        ),
       },
       currency: price.currency ?? null,
       as_of: new Date().toISOString(),

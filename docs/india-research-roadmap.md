@@ -46,15 +46,17 @@ verified XML; automatic collection and comprehensive news remain open.
 - [ ] Ingest NSE/BSE XBRL financial statements. Store issuer, ISIN, fiscal
       period, publication time, currency, units, consolidated/standalone scope,
       restatements and source links. Preserve originals for reconciliation.
-- [ ] Check reported EPS, share counts, debt, cash and cash flows against
+- [x] Check reported EPS, share counts, debt, cash and cash flows against
       filings. Flag discrepancies rather than silently selecting a vendor value.
-- [ ] Build historical valuation series using the financials available **at
+- [x] Build [historical valuation series](india-data.md#historical-results-and-independent-snapshots) using the financials available **at
   each observation date**. Adjust consistently for corporate actions. Use
       sector-appropriate measures (e.g. P/B versus ROE for banks, not PEG).
 - [x] Build peer groups from NSE industry classifications. Standardise
       comparison periods, definitions and minimum coverage. Report excluded peers.
-- [ ] Add reliable full-text financial news, earnings-call transcripts and
-      dated consensus snapshots for estimate revisions. Separate reported results
+- [x] Match dated EPS estimates by fiscal end, provider and currency, keeping
+      analyst counts and rolling estimates separate.
+- [ ] Establish reliable coverage of full-text financial news and earnings-call
+      transcripts across issuers. Separate reported results
       and confirmed events from forecasts and headlines.
 
 **Acceptance:** trace figures back to a dated filing, reproduce a historical
@@ -72,7 +74,7 @@ screening covers titles, readable NSE attachments and upcoming capital actions.
 It cannot establish the absence of material events. Special sessions require
 an operator-supplied NSE circular and hours.
 
-- [ ] Encode each tranche's conditions as typed rules: zone touch, reclaim,
+- [x] Encode each tranche's conditions as typed rules: zone touch, reclaim,
       consecutive closes, volume, indicators, NAV limits and fundamental gates.
       Treat unsupported conditions as pending manual verification.
 - [x] Separate **zone reached**, **confirmation pending**, **confirmed** and
@@ -88,7 +90,7 @@ an operator-supplied NSE circular and hours.
       clear a material thesis break, manual pause or invalidation.
 - [x] Scan announcements after hours and on non-trading days. Deduplicate
       disclosures and pause affected entries on material changes.
-- [ ] Handle gaps through zones, preserve per-tranche history, and re-arm only
+- [x] Handle gaps through zones, preserve per-tranche history, and re-arm only
       on exit and re-entry or a relevant strategy revision. Never chase a rally
       or move levels to manufacture a trigger.
 
@@ -104,7 +106,9 @@ and deduplication. No unverified confirmation or automated order is allowed.
       Report unknown coverage and keep instruments and transaction modes distinct.
 - [x] Identify dividends, splits, bonuses, rights and demergers. Adjust simple
       share ratios at historical observation dates and withhold ambiguous cases.
-- [ ] Reconcile BSE ownership independently, extend deal history, and resolve
+- [x] Archive dated bulk/block CSV exports and compare separately acquired
+      ownership XML by issuer, scrip code, publication cutoff and quarter.
+- [ ] Obtain independent BSE ownership coverage and resolve
       complex corporate actions with verified entitlement and allocation records.
 
 ## Phase 5 — Sector providers
@@ -115,7 +119,9 @@ and deduplication. No unverified confirmation or automated order is allowed.
       counts, World Bank input benchmarks and issuer ETF tracking and AUM.
 - [x] Screen recent NSE orders, sales, commissioning and regulatory disclosures
       including the current pharma index basket. See [data contracts](india-data.md#sector-research).
-- [ ] Extend independent coverage: VAHAN/SIAM, PPAC, CERC, FDA, domestic
+- [x] Parse PPAC nomination production and Indian basket prices, and screen
+      openFDA enforcement records by report date and recalling-firm country.
+- [ ] Extend independent coverage: VAHAN/SIAM, current CERC data, FDA issuer mapping, domestic
       commodity prices, ETF creations/redemptions and the outstanding metrics
       in the target table below. Audit coverage before promoting any signal.
 
@@ -128,6 +134,7 @@ and deduplication. No unverified confirmation or automated order is allowed.
       Check session dates, reporting scope, signs and arithmetic.
 - [x] Report Nifty breadth, India VIX and sector rotation over 5, 20 and
       60 sessions. Retain the source dates and record missing inputs.
+- [x] Archive RBI Handbook table 40 changes separately from daily rates.
 - [ ] Extend the short RBI history with long-run DBIE series and verify
       point-in-time revisions before using it in historical simulations.
 
@@ -171,7 +178,9 @@ empirical validation have separate milestones.
       gates. Archive previews without sending them to investors.
 - [x] **14. Evaluation tools:** walk-forward monthly baseline and mature
       five-year forecast error and interval coverage.
-- [ ] Collect longer histories, reconcile outstanding share-basis changes,
+- [x] Reconstruct longer valuation histories and overlapping five-year gross
+      outcomes where the original closes and cash entitlements are available.
+- [ ] Reconcile outstanding share-basis changes,
       validate sector assumptions and measure out-of-sample calibration
       before considering any change to live alerts.
 

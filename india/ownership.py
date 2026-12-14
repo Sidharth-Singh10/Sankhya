@@ -6,7 +6,7 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from .financials import ACTIONS, IST, ROOT, cached, save, stamp
 
@@ -113,6 +113,61 @@ def pattern(row, raw):
         "sha256": hashlib.sha256(raw).hexdigest(),
         "facts": facts,
     }
+
+
+def bse_checks(symbol, isin, patterns, when):
+    """Compare separately archived BSE ownership XML on matching issuer and period."""
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9&.-]{0,29}", symbol) or when.tzinfo is None:
+        raise ValueError("issuer and publication cutoff required")
+    results = []
+    for path in sorted((ROOT / "bse-patterns" / symbol).glob("*.json")):
+        row = json.loads(path.read_bytes())
+        url = urlsplit(row["xbrl"])
+        if (
+            row["symbol"] != symbol
+            or row["isin"] != isin
+            or url.scheme != "https"
+            or not (url.hostname or "").endswith(".bseindia.com")
+        ):
+            raise ValueError("BSE source mismatch")
+        raw = path.with_suffix(".xml").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != row["sha256"]:
+            raise ValueError("BSE pattern hash mismatch")
+        if publication(row) > when:
+            continue
+        other = pattern(row, raw)
+        local = next(
+            (
+                x
+                for x in patterns
+                if x["period"] == other["period"]
+                and x["isin"] == isin
+                and datetime.fromisoformat(x["published"]) <= when
+            ),
+            None,
+        )
+        if (
+            not local
+            or not local.get("bse_code")
+            or local["bse_code"] != other["bse_code"]
+        ):
+            continue
+        keys = sorted(local["facts"].keys() & other["facts"].keys())
+        if keys:
+            results.append(
+                {
+                    "period": local["period"],
+                    "nse": local["url"],
+                    "bse": other["url"],
+                    "compared": keys,
+                    "differences": {
+                        k: [local["facts"][k], other["facts"][k]]
+                        for k in keys
+                        if local["facts"][k] != other["facts"][k]
+                    },
+                }
+            )
+    return results
 
 
 def changes(history):
@@ -393,5 +448,11 @@ def collect(symbol, day, isin):
         ]
     except failures as exc:
         errors["actions"] = str(exc)
+    try:
+        out["bse_checks"] = bse_checks(symbol, isin, out.get("patterns", []), now)
+        if not out["bse_checks"]:
+            errors["bse_patterns"] = "no independently matched BSE pattern"
+    except failures as exc:
+        errors["bse_patterns"] = str(exc)
     save(folder / symbol / "report.json", json.dumps(out, allow_nan=False).encode())
     return out

@@ -5,6 +5,43 @@ from the repository root with `python3 -m unittest discover -s india -t .`.
 Keep `SANKHYA_DATA` outside the repository. The CLI build is needed for the
 optional Yahoo consensus bridge.
 
+## Historical results and independent snapshots
+
+Run `python3 -m india.history SYMBOL YYYY-MM-01` for completed months starting
+in 2016 or later. Add `--bank` to require P/B for the five-year diagnostic.
+The output under `SANKHYA_DATA/legacy/SYMBOL` lists source URLs, checksums,
+excluded accessions, missing months and the observed exchange dates. A missing
+last-day file can move the sample back up to six days. The information cutoff
+is midnight IST before the session, so same-day publications are excluded.
+
+Legacy EPS and face value come from NSE non-cumulative consolidated result
+details matched to the dated quarterly index. `OneD` is a cross-check; `FourD`
+is never substituted. Where the XML lacks a declared quarter, require both
+result accession fields and flag `xml_context_missing`. Retain the index ISIN
+when a contemporaneous EQ file supplies an updated security identifier.
+Do not infer book value from EPS. Missing bank equity limits P/B history.
+Five-year outcomes use gross cash held without reinvestment, exclude ambiguous
+entitlements, and overlap within the current universe. They cannot establish
+out-of-sample forecast accuracy or account returns.
+
+`financial_checks` reports numerical differences exceeding 5% or the absolute
+rounding floor (whichever is larger). A match does not establish identical
+accounting definitions. Operating cash flow requires a reconstructed trailing
+period. Fixed fiscal EPS changes can reflect changing analyst coverage.
+
+For `ownership.bse_checks`, archive a `.xml` and its matching `.json` under
+`bse-patterns/SYMBOL/`. Metadata uses `symbol`, `isin`, `date`, `broadcastDate`,
+optional `revisionDate`, `pr_and_prgrp`, `xbrl` (BSE URL) and `sha256`.
+The XML must independently identify the issuer, quarter and BSE scrip code.
+An empty comparison means unknown coverage.
+
+`india.supplements` reads the exchange CSV export rather than the capped
+JSON preview. Missing trades do not prove absence. PPAC workbooks cover
+completed months only. Indian basket prices are not producer realisations;
+the production series covers nomination blocks only. The FDA country filter
+identifies recalling firms, not manufacturing sites or listed parents.
+RBI Handbook effective dates do not establish original publication dates.
+
 ## Filing and ownership identity
 
 ```python

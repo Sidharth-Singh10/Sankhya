@@ -103,6 +103,11 @@ class Rule:
     rising_macd: bool = False
     invalidate_below: float | None = None
     invalidate_volume: int | None = None
+    low_in_zone: bool = False
+    next_session: bool = False
+    green_close: bool = False
+    rsi_floor: float | None = None
+    consecutive_reclaim: bool = False
 
 
 def reviewed_rule(spec):
@@ -113,7 +118,7 @@ def reviewed_rule(spec):
         if key not in Rule.__dataclass_fields__:
             raise ValueError("unknown predicate")
         if key == "relative_volume":
-            valid = v in ("above", "below")
+            valid = v in ("above", "below", "at_most")
         elif key == "require_gate":
             valid = isinstance(v, str) and bool(re.fullmatch("[a-z][a-z0-9_]{0,60}", v))
         elif key in ("min_volume", "max_volume", "consecutive", "invalidate_volume"):
@@ -129,9 +134,13 @@ def reviewed_rule(spec):
         rule == Rule()
         or (rule.invalidate_volume and not rule.invalidate_below)
         or (rule.setup_close and not rule.reclaim)
+        or (rule.next_session and not rule.low_in_zone)
+        or (rule.consecutive_reclaim and (not rule.reclaim or rule.consecutive < 2))
     ):
         raise ValueError("incomplete condition")
-    if (rule.nav_limit or 0) > 1 or max(rule.rsi_min or 0, rule.rsi_max or 0) > 100:
+    if (rule.nav_limit or 0) > 1 or max(
+        rule.rsi_min or 0, rule.rsi_max or 0, rule.rsi_floor or 0
+    ) > 100:
         raise ValueError("invalid indicator threshold")
     return rule
 
@@ -193,6 +202,13 @@ def step(
     if not (math.isfinite(price) and 0 < low < high):
         return Event.WATCH
     inside = low <= price <= high
+
+    def reset_visit():
+        gap = entry.get("gap")
+        entry.clear()
+        if gap == day:
+            entry["gap"] = day
+
     if entry.get("invalidated"):
         return Event.WATCH
     if (
@@ -208,19 +224,36 @@ def step(
         return Event.INVALID
     if entry.get("triggered_at"):
         if not inside and (entry["triggered_at"] != day or not official):
-            entry.clear()
+            reset_visit()
         return Event.WATCH
     if (
         opening is not None
         and prior_close is not None
         and prior_close > high
-        and opening < low
+        and 0 < opening < low
         and price < low
         and entry.get("gap") != day
     ):
         entry.clear()
         entry["gap"] = day
         return Event.GAP
+    if rule.low_in_zone:
+        # A sampled quote cannot establish a session low. A following-session
+        # test uses the previous official low even if today's low also qualifies.
+        if not official or entry.get("low_checked") == day:
+            return Event.WATCH
+        entry["low_checked"] = day
+        tagged = session_low is not None and low <= session_low <= high
+        eligible = (
+            bool(previous and entry.get("low_day") == previous)
+            if rule.next_session
+            else tagged
+        )
+        if tagged:
+            entry["low_day"] = day
+        if not eligible:
+            return Event.WATCH
+        entry["touch"] = day
     touched = inside or (
         official
         and (rule.reclaim is not None or rule.ema10_reclaim)
@@ -231,26 +264,29 @@ def step(
         and session_high >= low
     )
     if price < low and official:
-        if entry.get("gap") == day:
-            return Event.WATCH
-        entry.clear()
+        reset_visit()
         return Event.WATCH
     if touched:
         entry["touch"] = day
     if not entry.get("touch"):
         return Event.WATCH
-    if not inside and not (rule.reclaim or rule.ema10_reclaim):
+    if not inside and not (rule.reclaim or rule.ema10_reclaim or rule.low_in_zone):
         if not official and rule.consecutive > 1:
             return Event.WATCH
-        entry.clear()
+        reset_visit()
         return Event.WATCH
     if (
         (rule.reclaim or rule.ema10_reclaim)
         and price > high
         and entry["touch"] not in (day, previous)
+        and not (
+            rule.consecutive_reclaim
+            and entry.get("count")
+            and entry.get("last_day") in (day, previous)
+        )
         and official
     ):
-        entry.clear()
+        reset_visit()
         return Event.WATCH
     needs_close = rule != Rule()
     ready = not needs_close and inside
@@ -258,7 +294,13 @@ def step(
         volume_ok = not rule.relative_volume or (
             mean
             and volume
-            and (volume >= mean if rule.relative_volume == "above" else volume < mean)
+            and (
+                volume >= mean
+                if rule.relative_volume == "above"
+                else volume <= mean
+                if rule.relative_volume == "at_most"
+                else volume < mean
+            )
         )
         if rule.setup_close and inside and volume_ok:
             entry["setup"] = day
@@ -270,13 +312,18 @@ def step(
                 if previous and entry.get("last_day") == previous
                 else 0
             )
+            qualifies = rule.floor is None or price >= rule.floor
+            if rule.consecutive_reclaim:
+                qualifies = qualifies and price > rule.reclaim and bool(volume_ok)
             entry.update(
                 last_day=day,
-                count=count + 1 if rule.floor is None or price >= rule.floor else 0,
+                count=count + 1 if qualifies else 0,
             )
         ready = all(
             (
                 not rule.manual,
+                not rule.green_close or (opening is not None and 0 < opening < price),
+                rule.rsi_floor is None or (rsi is not None and rsi >= rule.rsi_floor),
                 rule.require_gate is None
                 or (gates or {}).get(rule.require_gate) is True,
                 not rule.close_in_zone or inside,

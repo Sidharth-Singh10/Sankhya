@@ -69,7 +69,7 @@ def articles(symbol, day):
     return sorted(records.items(), key=lambda pair: pair[1]["published"])[-4:]
 
 
-def published_extract(item, html, labels):
+def published_extract(item, html, labels, *, archive=None):
     """Only public articleBody metadata from a matching dated publisher record."""
     host = urlsplit(item["url"]).hostname or ""
     if not any(host == d or host.endswith("." + d) for d in PUBLISHERS):
@@ -95,7 +95,16 @@ def published_extract(item, html, labels):
                 continue
             try:
                 dt = datetime.fromisoformat(node["datePublished"])
-                if not dt.tzinfo or str(dt.astimezone(IST).date()) != item["at"][:10]:
+                if (
+                    not dt.tzinfo
+                    or str(dt.astimezone(IST).date()) != item["at"][:10]
+                    or dt > datetime.now(IST)
+                ):
+                    continue
+                modified = datetime.fromisoformat(
+                    node.get("dateModified") or node["datePublished"]
+                )
+                if not modified.tzinfo or modified < dt or modified > datetime.now(IST):
                     continue
             except (KeyError, ValueError, TypeError):
                 continue
@@ -103,10 +112,28 @@ def published_extract(item, html, labels):
             for label in labels:
                 hit = re.search(r"\b" + re.escape(label) + r"\b", text, re.IGNORECASE)
                 if hit and len(text) >= 300:
+                    digest = hashlib.sha256(text.encode()).hexdigest()
+                    if (
+                        archive is not None
+                        and str(node.get("isAccessibleForFree")).lower() == "true"
+                    ):
+                        save(
+                            archive / (digest + ".json"),
+                            json.dumps(
+                                {
+                                    "body": text,
+                                    "url": item["url"],
+                                    "published": dt.isoformat(),
+                                    "modified": modified.isoformat(),
+                                    "retrieved": datetime.now(IST).isoformat(),
+                                    "sha256": digest,
+                                }
+                            ).encode(),
+                        )
                     return {
                         "url": item["url"],
                         "published": item["at"][:10],
-                        "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                        "sha256": digest,
                         "excerpt": text[max(0, hit.start() - 180) : hit.end() + 350],
                     }
     return None

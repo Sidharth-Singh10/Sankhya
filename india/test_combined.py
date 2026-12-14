@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from . import financials as f
+from . import ownership
 from .actions import classify, on_basis
 from .articles import published_extract
 from .monitor import (
@@ -92,6 +93,39 @@ class IssuerEvidence(unittest.TestCase):
         self.assertFalse(changes([latest, {**prior, "period": "2025-12-31"}]))
         with self.assertRaises(ValueError):
             pattern({**row, "symbol": "OTHER"}, xml)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(ownership, "ROOT", Path(tmp)),
+        ):
+            path = Path(tmp) / "bse-patterns" / "ABC" / "filing.json"
+            body = xml.replace(
+                b"<xbrl>", b"<xbrl><ScripCode>123456</ScripCode>"
+            ).replace(b">30<", b">60<")
+            f.save(path.with_suffix(".xml"), body)
+            f.save(
+                path,
+                json.dumps(
+                    row
+                    | {
+                        "xbrl": "https://www.bseindia.com/example.xml",
+                        "sha256": hashlib.sha256(body).hexdigest(),
+                    }
+                ).encode(),
+            )
+            nse = [latest | {"bse_code": "123456"}]
+
+            def compare(day):
+                return ownership.bse_checks(
+                    "ABC", row["isin"], nse, datetime(2026, 10, day, tzinfo=f.IST)
+                )
+
+            self.assertFalse(compare(3))
+            self.assertEqual(
+                compare(4)[0]["differences"]["pledged_of_promoter_pct"], [5, 10]
+            )
+            path.with_suffix(".xml").write_bytes(xml)
+            with self.assertRaises(ValueError):
+                compare(4)
 
     def test_insider_transactions_are_not_merged(self):
         raw = b"""<xbrl><Symbol>ABC</Symbol><ISINCode>INE000A01012</ISINCode>

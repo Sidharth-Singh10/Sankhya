@@ -359,6 +359,41 @@ def filings(symbol, day):
     return records, issues
 
 
+def fiscal_revisions(old, new):
+    """Do not compare rolling labels when the provider changes fiscal years."""
+
+    def values(snapshot):
+        result = {}
+        for label, stamp in (snapshot.get("eps_fiscal_end") or {}).items():
+            value = (snapshot.get("eps_estimate") or {}).get(label)
+            if not stamp or type(value) not in (int, float) or not math.isfinite(value):
+                continue
+            date.fromisoformat(stamp)
+            if stamp in result:
+                return {}
+            result[stamp] = (value, (snapshot.get("eps_analysts") or {}).get(label))
+        return result
+
+    if (
+        not old.get("currency")
+        or not old.get("source")
+        or any(old.get(k) != new.get(k) for k in ("currency", "source"))
+        or datetime.fromisoformat(old["as_of"]) >= datetime.fromisoformat(new["as_of"])
+    ):
+        return {}
+    a, b = values(old), values(new)
+    return {
+        k: {
+            "from": a[k][0],
+            "to": b[k][0],
+            "change": round(b[k][0] - a[k][0], 6),
+            "analysts_before": a[k][1],
+            "analysts_after": b[k][1],
+        }
+        for k in sorted(a.keys() & b.keys())
+    }
+
+
 def estimates(symbol, day):
     path = ROOT / "consensus" / symbol / f"{day}.json"
     if not path.exists():
@@ -391,10 +426,14 @@ def estimates(symbol, day):
         "return_on_equity_pct",
         "price_to_book",
         "eps_estimate",
+        "eps_fiscal_end",
+        "eps_analysts",
+        "currency",
     )
     current = {k: result.get(k) for k in keys}
     if previous:
         old = json.loads(previous[-1].read_bytes())
+        current["fixed_fiscal_eps_revisions"] = fiscal_revisions(old, result)
         current["previous_snapshot"] = {k: old.get(k) for k in keys[:5]}
         current["rolling_changes"] = {
             k: round(result[k] - old[k], 5)
@@ -530,6 +569,44 @@ def reconcile(value, latest, vendor, bridge=None):
     return differences
 
 
+def financial_checks(point, record, flow, vendor):
+    """Expose missing inputs and arithmetic differences without asserting equivalent definitions."""
+    metrics = record.get("metrics", {})
+    checks = {}
+    for key, reported, period in (
+        (
+            "trailing_eps",
+            point.get("four_quarter_diluted_eps"),
+            next(iter(point.get("periods", [])), None),
+        ),
+        ("shares_outstanding", metrics.get("implied_shares"), record.get("period")),
+        ("total_cash", metrics.get("cash"), record.get("period")),
+        ("total_debt", metrics.get("borrowings"), record.get("period")),
+        ("operating_cashflow", flow.get("value_inr"), flow.get("end")),
+    ):
+        other = vendor.get(key)
+        item = {
+            "filing_period": period,
+            "filed": reported,
+            "vendor": other,
+            "status": "missing",
+        }
+        if all(type(v) in (float, int) and math.isfinite(v) for v in (reported, other)):
+            delta = other - reported
+            item.update(
+                difference=delta,
+                status="check discrepancy"
+                if abs(delta) > max(0.01, abs(reported) * 0.05)
+                else "within tolerance",
+            )
+        checks[key] = item
+    return {
+        "scope": "Consolidated; vendor periods and definitions unverified. Numerical comparisons only.",
+        "vendor_as_of": vendor.get("as_of"),
+        "metrics": checks,
+    }
+
+
 def report(symbol, day, bars):
     records, errors = filings(symbol, day)
     when = min(
@@ -610,6 +687,12 @@ def report(symbol, day, bars):
         vendor = estimates(symbol, day)
         out["vendor_snapshot"] = vendor
         consolidated = asof(records, when, "Consolidated")
+        out["financial_checks"] = financial_checks(
+            out["monthly_close_valuations"][-1] if points else {},
+            consolidated[0] if consolidated else {},
+            out.get("operating_cashflow_ttm", {}),
+            vendor,
+        )
         out["cash_bridge"] = (
             cash_bridge(consolidated[0], vendor) if consolidated else None
         )

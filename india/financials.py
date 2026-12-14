@@ -1,0 +1,487 @@
+"""Point-in-time research from NSE integrated financial filings. Python 3.11+."""
+
+import csv
+import hashlib
+import io
+import itertools
+import json
+import math
+import os
+import re
+import statistics
+import subprocess
+import tempfile
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
+ROOT = Path(os.getenv("SANKHYA_DATA", Path.home() / ".local/share/sankhya"))
+INDEX = "https://www.nseindia.com/api/integrated-filing-results?"
+ACTIONS = "https://www.nseindia.com/api/corporates-corporateActions?"
+UNIVERSE = "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"
+SCOPES = ("Consolidated", "Standalone")
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write(data)
+    os.replace(out.name, path)
+
+
+def cached(url, path):
+    if path.exists():
+        return path.read_bytes()
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=15) as response:
+        raw = response.read(10_000_001)
+    if not raw or len(raw) > 10_000_000 or b"<html" in raw[:500].lower():
+        raise ValueError("unusable exchange response")
+    if path.suffix == ".json":
+        json.loads(raw)
+    if path.suffix == ".xml" and (
+        b"<!DOCTYPE" in raw or ET.fromstring(raw).tag.split("}")[-1] != "xbrl"
+    ):
+        raise ValueError("invalid instance")
+    save(path, raw)
+    return raw
+
+
+def stamp(text):
+    return datetime.strptime(text, "%d-%b-%Y %H:%M:%S").replace(tzinfo=IST)
+
+
+def parse(row, raw):
+    """Keep actual units (INR, not display crores), contexts and accession metadata."""
+    if b"<!DOCTYPE" in raw:
+        raise ValueError("DTD not supported")
+    root = ET.fromstring(raw)
+    period = datetime.strptime(row["qe_Date"], "%d-%b-%Y").date()
+    contexts = {}
+    for c in root.findall("{*}context"):
+        if c.find(".//{*}scenario") is not None or c.find(".//{*}segment") is not None:
+            continue
+        end = c.findtext(".//{*}endDate") or c.findtext(".//{*}instant")
+        if end != period.isoformat():
+            continue
+        start = c.findtext(".//{*}startDate")
+        days = (period - date.fromisoformat(start)).days + 1 if start else 0
+        contexts[c.get("id")] = (
+            "instant"
+            if not start
+            else "quarter"
+            if 80 <= days <= 100
+            else "cumulative",
+            start,
+        )
+    units = {
+        u.get("id"): "/".join(m.text.split(":")[-1] for m in u.findall(".//{*}measure"))
+        for u in root.findall("{*}unit")
+    }
+    fields, meta, warnings = {}, {}, []
+    for x in root:
+        ctx = x.get("contextRef")
+        if (
+            ctx not in contexts
+            or not x.text
+            or x.get("{http://www.w3.org/2001/XMLSchema-instance}nil") == "true"
+        ):
+            continue
+        name = x.tag.split("}")[-1]
+        kind, start = contexts[ctx]
+        if name in (
+            "Symbol",
+            "ISIN",
+            "NatureOfReportStandaloneConsolidated",
+            "LevelOfRounding",
+        ):
+            if name in meta and meta[name] != x.text.strip():
+                raise ValueError("conflicting identity or scope")
+            meta[name] = x.text.strip()
+        unit = units.get(x.get("unitRef"))
+        if unit not in ("INR", "INR/shares", "pure", "shares"):
+            continue
+        value = float(x.text)
+        if not math.isfinite(value):
+            raise ValueError("nonfinite fact")
+        key = f"{kind}.{name}"
+        if key in fields and (
+            fields[key]["value"],
+            fields[key]["unit"],
+            fields[key]["start"],
+        ) != (value, unit, start):
+            raise ValueError(f"conflicting {key}")
+        fields[key] = {"value": value, "unit": unit, "context": ctx, "start": start}
+    if (
+        meta.get("Symbol") != row["symbol"]
+        or not re.fullmatch("IN[A-Z0-9]{10}", meta.get("ISIN", ""))
+        or meta.get("NatureOfReportStandaloneConsolidated") != row["consolidated"]
+    ):
+        raise ValueError("filing identity or scope mismatch")
+
+    def fact(kind, name, unit="INR"):
+        f = fields.get(kind + "." + name, {})
+        return f.get("value") if f.get("unit") == unit else None
+
+    def q(name, unit="INR"):
+        return fact("quarter", name, unit)
+
+    def instant(name):
+        return fact("instant", name)
+
+    metrics = {}
+    for key, names in {
+        "eps": [
+            "DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
+            "DilutedEarningsPerShareAfterExtraordinaryItems",
+        ],
+        "profit": ["ProfitLossForThePeriod", "ProfitLossForPeriod"],
+        "revenue": ["RevenueFromOperations"],
+        "share_capital": ["PaidUpValueOfEquityShareCapital"],
+        "face": ["FaceValueOfEquityShareCapital"],
+    }.items():
+        for name in names:
+            v = q(name, "INR/shares" if key in ("eps", "face") else "INR")
+            if v is not None:
+                metrics[key] = v
+                break
+    for key, name in (
+        ("cet1_pct", "CET1Ratio"),
+        ("gnpa_pct", "PercentageOfGrossNpa"),
+        ("nnpa_pct", "PercentageOfNpa"),
+    ):
+        v = q(name, "pure")
+        if v is not None:
+            if 0 < v <= 1:
+                metrics[key] = round(100 * v, 5)
+            else:
+                warnings.append(f"{key}: zero or ambiguous ratio, excluded")
+    for key, name in (
+        ("cash", "CashAndCashEquivalents"),
+        ("borrowings", "Borrowings"),
+        ("current_debt", "BorrowingsCurrent"),
+        ("long_debt", "BorrowingsNoncurrent"),
+        ("parent_equity", "EquityAttributableToOwnersOfParent"),
+        ("reserves", "ReservesAndSurplus"),
+    ):
+        if instant(name) is not None:
+            metrics[key] = instant(name)
+    if {"current_debt", "long_debt"} <= metrics.keys():
+        metrics["borrowings"] = metrics["current_debt"] + metrics["long_debt"]
+    if metrics.get("face", 0) > 0 and metrics.get("share_capital", 0) > 0:
+        metrics["implied_shares"] = metrics["share_capital"] / metrics["face"]
+    for kind in ("cumulative", "quarter"):
+        flow = fields.get(kind + ".CashFlowsFromUsedInOperatingActivities")
+        if flow and flow["unit"] == "INR":
+            metrics.update(
+                operating_cash_flow=flow["value"], cash_flow_start=flow["start"]
+            )
+            break
+    published = stamp(row.get("revised_Date") or row["broadcast_Date"])
+    if published.date() < period or not metrics:
+        raise ValueError("invalid publication or no usable facts")
+    return {
+        "symbol": row["symbol"],
+        "isin": meta["ISIN"],
+        "scope": row["consolidated"],
+        "period": period.isoformat(),
+        "published": published.isoformat(),
+        "revision": row.get("type_Sub"),
+        "url": row["xbrl"],
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "metrics": metrics,
+        "warnings": warnings,
+        "facts": fields,
+    }
+
+
+def asof(records, when, scope):
+    if when.tzinfo is None:
+        raise ValueError("timezone required")
+    available = {}
+    for r in sorted(records, key=lambda item: item["published"]):
+        if r["scope"] == scope and datetime.fromisoformat(r["published"]) <= when:
+            available[r["period"]] = r
+    return [available[p] for p in sorted(available, reverse=True)]
+
+
+def valuation(records, when, close, actions):
+    rows = asof(records, when, "Consolidated")[:4]
+    if not rows or not math.isfinite(close) or close <= 0:
+        return {"excluded": "no eligible observations"}
+    if actions is None:
+        return {"excluded": "corporate actions unavailable"}
+    dates = [date.fromisoformat(r["period"]) for r in rows]
+    if (when.date() - dates[0]).days > 150 or len({r["isin"] for r in rows}) != 1:
+        return {"excluded": "stale or changed issuer"}
+    for a in actions:
+        ex = datetime.strptime(a["exDate"], "%d-%b-%Y").date()
+        if dates[-1] - timedelta(days=95) <= ex <= when.date() and not re.fullmatch(
+            r"(?:interim |final |special )?dividend\b(?!.*(?:split|bonus|rights|merger)).*",
+            a["subject"],
+            re.IGNORECASE,
+        ):
+            return {
+                "excluded": "corporate action requires share-basis reconciliation",
+                "event": a["subject"],
+            }
+    metrics = [r["metrics"] for r in rows]
+    out = {
+        "as_of": when.isoformat(),
+        "close": close,
+        "periods": [r["period"] for r in rows],
+        "filings": [
+            {k: r[k] for k in ("published", "url", "sha256") if k in r} for r in rows
+        ],
+    }
+    if (
+        len(rows) == 4
+        and all(80 <= (a - b).days <= 100 for a, b in itertools.pairwise(dates))
+        and all("eps" in m and m.get("face", 0) > 0 for m in metrics)
+        and len({m["face"] for m in metrics}) == 1
+    ):
+        eps = round(sum(m["eps"] for m in metrics), 6)
+        out["four_quarter_diluted_eps"] = eps
+        if eps > 0:
+            out["pe"] = round(close / eps, 3)
+    else:
+        out["eps_gap"] = "four comparable quarters unavailable"
+    for m in metrics[:2]:
+        equity = m.get("parent_equity")
+        if not equity and "reserves" in m and "share_capital" in m:
+            equity = m["reserves"] + m["share_capital"]
+        if equity and equity > 0 and m.get("implied_shares"):
+            out["approx_pb"] = round(close * m["implied_shares"] / equity, 3)
+            break
+    return out
+
+
+def filings(symbol, day):
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9&.-]{0,29}", symbol):
+        raise ValueError("invalid ticker")
+    date.fromisoformat(day)
+    directory = ROOT / "filings" / symbol
+    url = INDEX + urlencode({"index": "equities", "symbol": symbol})
+    data = json.loads(cached(url, directory / f"{day}.json"))["data"]
+    issues = []
+    for row in data:
+        if row.get("symbol") != symbol or row.get("consolidated") not in SCOPES:
+            continue
+        url = row.get("xbrl") or ""
+        loc = urlsplit(url)
+        if (
+            loc.scheme != "https"
+            or loc.hostname
+            not in ("nsearchives.nseindia.in", "nsearchives.nseindia.com")
+            or not loc.path.endswith(".xml")
+        ):
+            issues.append("invalid or missing XBRL link")
+            continue
+        key = hashlib.sha256(url.encode()).hexdigest()
+        path = directory / (key + ".facts.json")
+        if not path.exists():
+            try:
+                result = parse(row, cached(url, directory / (key + ".xml")))
+                save(path, json.dumps(result).encode())
+            except (OSError, ValueError, TypeError, KeyError, ET.ParseError) as exc:
+                issues.append(f"{row['qe_Date']} {row['consolidated']}: {exc}")
+    records = [json.loads(p.read_bytes()) for p in directory.glob("*.facts.json")]
+    if not records:
+        raise ValueError(f"no usable XBRL: {issues[:2]}")
+    return records, issues
+
+
+def estimates(symbol, day):
+    path = ROOT / "consensus" / symbol / f"{day}.json"
+    if not path.exists():
+        proc = subprocess.run(
+            ["node", str(Path(__file__).with_name("estimates.mjs")), symbol],
+            capture_output=True,
+            timeout=35,
+            check=True,
+        )
+        result = json.loads(proc.stdout)
+        if (
+            datetime.fromisoformat(result["as_of"]).astimezone(IST).date().isoformat()
+            != day
+        ):
+            raise ValueError("consensus date mismatch")
+        save(path, proc.stdout)
+    result = json.loads(path.read_bytes())
+    previous = sorted(p for p in path.parent.glob("*.json") if p.name < path.name)
+    keys = (
+        "as_of",
+        "source",
+        "target_mean_price",
+        "forward_eps",
+        "analysts",
+        "trailing_eps",
+        "shares_outstanding",
+        "total_cash",
+        "total_debt",
+        "operating_cashflow",
+        "return_on_equity_pct",
+        "price_to_book",
+    )
+    current = {k: result.get(k) for k in keys}
+    if previous:
+        old = json.loads(previous[-1].read_bytes())
+        current["previous_snapshot"] = {k: old.get(k) for k in keys[:5]}
+    return current
+
+
+def reconcile(value, latest, vendor):
+    differences = []
+    for key, filed in (
+        ("trailing_eps", value.get("four_quarter_diluted_eps")),
+        ("shares_outstanding", latest.get("implied_shares")),
+        ("total_cash", latest.get("cash")),
+        ("total_debt", latest.get("borrowings")),
+    ):
+        other = vendor.get(key)
+        if (
+            filed is not None
+            and other is not None
+            and abs(other - filed) > max(0.01, abs(filed) * 0.05)
+        ):
+            differences.append(
+                {
+                    "metric": key,
+                    "filing_basis": filed,
+                    "vendor": other,
+                    "action": "check period and definition before use",
+                }
+            )
+    if latest.get("operating_cash_flow") is not None:
+        differences.append(
+            "Do not compare interim operating cash flow with vendor TTM without aligning periods."
+        )
+    return differences
+
+
+def report(symbol, day, bars):
+    records, errors = filings(symbol, day)
+    when = min(
+        datetime.now(IST), datetime.fromisoformat(day + "T23:59:59").replace(tzinfo=IST)
+    )
+    out = {
+        "currency": "INR; EPS per share, ratios in percent",
+        "errors": errors,
+        "latest": {},
+    }
+    for scope in SCOPES:
+        rows = asof(records, when, scope)
+        if rows:
+            out["latest"][scope] = {k: v for k, v in rows[0].items() if k != "facts"}
+    if not out["latest"]:
+        raise ValueError("no published financials at cutoff")
+    start = (when.date() - timedelta(days=900)).strftime("%d-%m-%Y")
+    query = urlencode(
+        {
+            "index": "equities",
+            "symbol": symbol,
+            "from_date": start,
+            "to_date": when.strftime("%d-%m-%Y"),
+        }
+    )
+    try:
+        actions = json.loads(
+            cached(ACTIONS + query, ROOT / "actions" / day / f"{symbol}.json")
+        )
+        if not isinstance(actions, list) or any(r["symbol"] != symbol for r in actions):
+            raise ValueError("action coverage unknown")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        errors.append(str(exc))
+        actions = None
+    points = {}
+    for b in sorted(bars, key=lambda bar: bar["date"]):
+        if b["date"] > day or b.get("provisional"):
+            continue
+        at = datetime.fromisoformat(b["date"] + "T15:30:00").replace(tzinfo=IST)
+        if at <= when:
+            points[b["date"][:7]] = valuation(records, at, b["close"], actions)
+    out["monthly_close_valuations"] = list(points.values())[-6:]
+    try:
+        vendor = estimates(symbol, day)
+        out["vendor_snapshot"] = vendor
+        out["discrepancies"] = reconcile(
+            out["monthly_close_valuations"][-1] if points else {},
+            out["latest"].get("Consolidated", {}).get("metrics", {}),
+            vendor,
+        )
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        subprocess.SubprocessError,
+    ) as exc:
+        errors.append(f"consensus unavailable: {exc}")
+    save(ROOT / "reports" / day / f"{symbol}.json", json.dumps(out).encode())
+    return out
+
+
+def peers(symbol, day):
+    """Same-day filed comparison, never a cross-period or cross-industry median."""
+    data = cached(UNIVERSE, ROOT / "industries" / f"{day}.csv")
+    members = {
+        r["Symbol"]: r for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig")))
+    }
+    if symbol not in members:
+        return {"excluded": "outside Nifty 500 classification"}
+    industry = members[symbol]["Industry"]
+    pool = [s for s, r in members.items() if r["Industry"] == industry and s != symbol]
+    source = UNIVERSE
+    if industry == "Financial Services":
+        source = (
+            "https://nsearchives.nseindia.com/content/indices/ind_niftybanklist.csv"
+        )
+        banks = cached(source, ROOT / "industries" / f"{day}-bank.csv")
+        group = {
+            r["Symbol"] for r in csv.DictReader(io.StringIO(banks.decode("utf-8-sig")))
+        }
+        if symbol not in group:
+            return {"excluded": "not in Nifty Bank; no comparable financial peer set"}
+        pool = sorted(group.intersection(pool))
+        industry = "Nifty Bank"
+
+    def values(t):
+        data = json.loads((ROOT / "reports" / day / f"{t}.json").read_bytes())
+        if data["latest"]["Consolidated"]["isin"] != members[t]["ISIN Code"]:
+            raise ValueError("ISIN mismatch")
+        return data["monthly_close_valuations"][-1]
+
+    base = values(symbol)
+    if not base.get("as_of", "").startswith(day):
+        return {"excluded": "no eligible closing valuation"}
+    included = {}
+    excluded = {}
+    for t in pool:
+        try:
+            val = values(t)
+            if (
+                val.get("as_of") != base["as_of"]
+                or val.get("periods") != base.get("periods")
+                or len(val.get("periods", [])) != 4
+            ):
+                raise ValueError("incomparable window")
+            included[t] = {k: val[k] for k in ("pe", "approx_pb") if k in val}
+        except (OSError, ValueError, KeyError, IndexError):
+            excluded[t] = "missing or incompatible current filing/valuation"
+    median = {}
+    for k in ("pe", "approx_pb"):
+        vals = [v[k] for v in included.values() if k in v]
+        if len(vals) >= 3:
+            median[k] = statistics.median(vals)
+    return {
+        "source": source,
+        "group": industry,
+        "included": included,
+        "excluded": sorted(excluded),
+        "median": median,
+        "note": "Current research subset; excluded = missing or incompatible. Minimum three comparable peers.",
+    }

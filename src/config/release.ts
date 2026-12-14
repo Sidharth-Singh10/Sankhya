@@ -8,10 +8,10 @@
 import { APP_NAME } from "../contracts/index.js";
 
 /** The public repository. */
-export const REPOSITORY_URL = "https://github.com/TauricResearch/TradingAgents";
+export const REPOSITORY_URL = "https://github.com/Sidharth-Singh10/Sankhya";
 
 /** Where a newer release is looked up: the release the public repository marks latest. */
-export const RELEASE_URL = "https://api.github.com/repos/TauricResearch/TradingAgents/releases/latest";
+export const RELEASE_URL = "https://api.github.com/repos/Sidharth-Singh10/Sankhya/releases/latest";
 
 /** How to install a release from scratch. */
 export const INSTALL_COMMAND = "curl -fsSL https://tauric.ai/tradingagents/install.sh | sh";

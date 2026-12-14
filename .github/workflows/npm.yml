@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   npm:
+    if: github.repository == 'TauricResearch/TradingAgents'
     runs-on: ubuntu-latest
     permissions:
       contents: read

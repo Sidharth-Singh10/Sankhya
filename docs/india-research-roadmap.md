@@ -154,6 +154,27 @@ and deduplication. No unverified confirmation or automated order is allowed.
       records before reporting notification reliability. Do not infer strategy
       effectiveness from simulations or missing historical alerts.
 
+## Phases 9–14 — Quality at a reasonable price
+
+The [QARP model](qarp.md) runs in shadow mode. Implementation and
+empirical validation have separate milestones.
+
+- [x] **9. Business quality:** sector-specific research questions, seven
+      weighted factors, evidence keys and explicit coverage gaps.
+- [x] **10. Historical context:** prior-month valuation bands, comparable
+      EPS or book value and dated disclosures.
+- [x] **11. Five-year scenarios:** earnings, book value, distributions,
+      multiple sensitivity and sector valuation cross-checks.
+- [x] **12. Reverse valuation:** solve for growth at a stated required
+      return and compare with operating constraints.
+- [x] **13. Shadow alerts:** separate quality, risk, valuation and technical
+      gates. Archive previews without sending them to investors.
+- [x] **14. Evaluation tools:** walk-forward monthly baseline and mature
+      five-year forecast error and interval coverage.
+- [ ] Collect longer histories, reconcile outstanding share-basis changes,
+      validate sector assumptions and measure out-of-sample calibration
+      before considering any change to live alerts.
+
 ## Long-term ownership monitoring
 
 - [x] Preserve a holding-specific research baseline and compare dated

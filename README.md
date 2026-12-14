@@ -29,6 +29,14 @@ The [ownership framework](docs/india-data.md#long-term-ownership) tracks
 five states: **Accumulate**, **Hold**, **Caution**, **Reassess** and
 **Exit review**. The investor makes the final decision.
 
+### Quality at a reasonable price
+
+What growth does today's price require, and can the business deliver it?
+The [QARP shadow model](docs/qarp.md) compares that implied growth with
+five-year bear, base and bull scenarios. It scores business quality separately
+from price and shows how a change in the exit multiple affects returns.
+Its alert previews are recorded privately for evaluation.
+
 ## Architecture
 
 The research CLI works on its own. The diagram shows how the optional
@@ -46,6 +54,8 @@ flowchart TD
     CLI -->|Scheduled review| Review["Verify proposals against official NSE data"]
     Review --> Entry["Entry rules and invalidations"]
     Review -->|Holdings only| Thesis["Long-term ownership assessment"]
+    Review --> QARP["Quality and five-year valuation"]
+    QARP --> Shadow["Shadow previews and forecast calibration"]
     Entry --> Monitor["Apply safeguards and suppress duplicate alerts"]
     Thesis --> Monitor
     Monitor --> Alerts["Telegram alerts and summaries"]

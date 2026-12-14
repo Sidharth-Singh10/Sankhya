@@ -5,7 +5,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import Enum
 
 from .financials import ROOT, cached
@@ -13,19 +13,47 @@ from .financials import ROOT, cached
 HOLIDAYS = "https://www.nseindia.com/api/holiday-master?type=trading"
 
 
+class Calendar(set):
+    """Regular holidays plus explicitly sourced exceptions (including weekends)."""
+
+    def __init__(self, holidays, sessions):
+        super().__init__(holidays)
+        self.sessions = {}
+        for day, row in sessions.items():
+            if not re.fullmatch(
+                r"https://(?:nsearchives|archives|www)\.nseindia\.(?:com|in)/\S+",
+                row["source"],
+            ):
+                raise ValueError("NSE circular required")
+            opening, closing = map(time.fromisoformat, (row["open"], row["close"]))
+            if not time(0) <= opening < closing <= time(23, 0):
+                raise ValueError("invalid special session")
+            d = date.fromisoformat(day)
+            self.discard(d)
+            self.sessions[d] = (opening, closing)
+
+
+def trading_day(day, holidays):
+    return holidays is not None and (
+        day in getattr(holidays, "sessions", {})
+        or (day.weekday() < 5 and day not in holidays)
+    )
+
+
 def calendar(day):
     rows = json.loads(cached(HOLIDAYS, ROOT / "calendar" / f"{day}.json"))["CM"]
     dates = {datetime.strptime(row["tradingDate"], "%d-%b-%Y").date() for row in rows}
     if not any(d.year == day.year for d in dates):
         raise ValueError("NSE trading calendar unavailable for year")
-    return dates
+    path = ROOT / "special-sessions.json"
+    return Calendar(dates, json.loads(path.read_bytes()) if path.exists() else {})
 
 
 def last_session(day, holidays, monthly=False):
-    if holidays is None or day.weekday() > 4 or day in holidays:
+    if not trading_day(day, holidays):
         return False
     next_day = day + timedelta(days=1)
-    while next_day.weekday() > 4 or next_day in holidays:
+    while not trading_day(next_day, holidays):
         next_day += timedelta(days=1)
     return (
         next_day.month != day.month
@@ -38,7 +66,7 @@ def previous_session(day, holidays):
     if holidays is None:
         return None
     d = day - timedelta(days=1)
-    while d.weekday() > 4 or d in holidays:
+    while not trading_day(d, holidays):
         d -= timedelta(days=1)
     return d.isoformat() if d.year == day.year else None
 
@@ -68,19 +96,71 @@ class Rule:
     manual: bool = False
     setup_close: bool = False
     require_gate: str | None = None
+    max_volume: int | None = None
+    daily_sma: bool = False
+    ema10_reclaim: bool = False
+    prior_below: float | None = None
+    rising_macd: bool = False
+    invalidate_below: float | None = None
+    invalidate_volume: int | None = None
+
+
+def reviewed_rule(spec):
+    """Parse a previously reviewed specification. Unknown keys never downgrade to a touch."""
+    if not isinstance(spec, dict) or not spec:
+        raise ValueError("empty rule")
+    for key, v in spec.items():
+        if key not in Rule.__dataclass_fields__:
+            raise ValueError("unknown predicate")
+        if key == "relative_volume":
+            valid = v in ("above", "below")
+        elif key == "require_gate":
+            valid = isinstance(v, str) and bool(re.fullmatch("[a-z][a-z0-9_]{0,60}", v))
+        elif key in ("min_volume", "max_volume", "consecutive", "invalidate_volume"):
+            valid = type(v) is int and v > 0
+        elif isinstance(getattr(Rule, key), bool):
+            valid = v is True
+        else:
+            valid = type(v) in (float, int) and math.isfinite(v) and v > 0
+        if not valid:
+            raise ValueError(f"invalid {key}")
+    rule = Rule(**spec)
+    if (
+        rule == Rule()
+        or (rule.invalidate_volume and not rule.invalidate_below)
+        or (rule.setup_close and not rule.reclaim)
+    ):
+        raise ValueError("incomplete condition")
+    if (rule.nav_limit or 0) > 1 or max(rule.rsi_min or 0, rule.rsi_max or 0) > 100:
+        raise ValueError("invalid indicator threshold")
+    return rule
+
+
+def binding_key(symbol, tranche):
+    identity = [symbol, tranche["id"], tranche["zone"], tranche["confirm"]]
+    return hashlib.sha256(
+        json.dumps(identity, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def ema(values, n):
+    if len(values) < n:
+        return []
+    result = [sum(values[:n]) / n]
+    for value in values[n:]:
+        result.append(result[-1] + (value - result[-1]) * 2 / (n + 1))
+    return result
+
+
+def histogram(closes):
+    if len(closes) < 34:
+        return None
+    line = [a - b for a, b in zip(ema(closes, 12)[14:], ema(closes, 26))]
+    return line[-1] - ema(line, 9)[-1]
 
 
 def macd_positive(closes):
-    def ema(values, n):
-        result = [sum(values[:n]) / n]
-        for value in values[n:]:
-            result.append(result[-1] + (value - result[-1]) * 2 / (n + 1))
-        return result
-
-    if len(closes) < 34:
-        return False
-    line = [a - b for a, b in zip(ema(closes, 12)[14:], ema(closes, 26))]
-    return line[-1] > ema(line, 9)[-1]
+    return (histogram(closes) or 0) > 0
 
 
 def step(
@@ -105,11 +185,27 @@ def step(
     session_high=None,
     session_low=None,
     gates=None,
+    ema10=None,
+    hist=None,
+    prior_hist=None,
 ):
     low, high = zone
     if not (math.isfinite(price) and 0 < low < high):
         return Event.WATCH
     inside = low <= price <= high
+    if entry.get("invalidated"):
+        return Event.WATCH
+    if (
+        official
+        and rule.invalidate_below is not None
+        and price < rule.invalidate_below
+        and (
+            rule.invalidate_volume is None
+            or (volume and volume > rule.invalidate_volume)
+        )
+    ):
+        entry["invalidated"] = day
+        return Event.INVALID
     if entry.get("triggered_at"):
         if not inside and (entry["triggered_at"] != day or not official):
             entry.clear()
@@ -127,7 +223,7 @@ def step(
         return Event.GAP
     touched = inside or (
         official
-        and rule.reclaim is not None
+        and (rule.reclaim is not None or rule.ema10_reclaim)
         and not rule.setup_close
         and session_high is not None
         and session_low is not None
@@ -143,13 +239,13 @@ def step(
         entry["touch"] = day
     if not entry.get("touch"):
         return Event.WATCH
-    if not inside and not rule.reclaim:
+    if not inside and not (rule.reclaim or rule.ema10_reclaim):
         if not official and rule.consecutive > 1:
             return Event.WATCH
         entry.clear()
         return Event.WATCH
     if (
-        rule.reclaim
+        (rule.reclaim or rule.ema10_reclaim)
         and price > high
         and entry["touch"] not in (day, previous)
         and official
@@ -166,6 +262,8 @@ def step(
         )
         if rule.setup_close and inside and volume_ok:
             entry["setup"] = day
+        if rule.prior_below is not None and price < rule.prior_below and inside:
+            entry["breakdown"] = day
         if entry.get("last_day") != day:
             count = (
                 entry.get("count", 0)
@@ -186,6 +284,17 @@ def step(
                 or (weekly and sma50 is not None and price >= sma50),
                 rule.reclaim is None or price > rule.reclaim,
                 not rule.min_volume or (volume and volume >= rule.min_volume),
+                rule.max_volume is None or (volume and 0 < volume < rule.max_volume),
+                not rule.daily_sma or (sma50 is not None and price >= sma50),
+                not rule.ema10_reclaim or (ema10 is not None and price > ema10),
+                rule.prior_below is None
+                or (previous and entry.get("breakdown") == previous),
+                not rule.rising_macd
+                or (
+                    hist is not None
+                    and prior_hist is not None
+                    and prior_hist < hist <= 0
+                ),
                 (entry.get("setup", "") and entry["setup"] < day)
                 if rule.setup_close
                 else volume_ok,
@@ -222,7 +331,7 @@ def step(
 
 def should_notify(entry, rule, event):
     """Deliver one review per visit. Machine checks wait for confirmation."""
-    if event == Event.GAP:
+    if event in (Event.GAP, Event.INVALID):
         return True
     if event == Event.WATCH or entry.get("sent"):
         return False
@@ -280,7 +389,9 @@ def verify_answer_volume(proposal, official_volume):
 MATERIAL = re.compile(
     r"\b(?:default(?:ed)?|insolvency|fraud|qualified opinion|resignation of (?:statutory )?auditor|"
     r"credit rating downgrade|downgraded|forensic audit|regulatory action|suspension of trading|"
-    r"qualified institutions? placement|QIP|winding up|restatement of financial)\b",
+    r"qualified institutions? placement|QIP|winding up|restatement of financial|demerger|"
+    r"rights issue|preferential allotment|stock split|bonus issue|creation of encumbrance|"
+    r"invocation of pledge|material weakness|going concern uncertainty|adverse opinion|capital action review)\b",
     re.IGNORECASE,
 )
 
@@ -293,10 +404,14 @@ def disclosure_events(state, symbol, rows):
         key = hashlib.sha256(
             f"{symbol}|{row['at'][:10]}|{row.get('url') or text.casefold()}".encode()
         ).hexdigest()
+        match = MATERIAL.search(text) or MATERIAL.search(row.get("excerpt", ""))
+        if match and not MATERIAL.search(text):
+            text = f"{match.group()} in filing: {text}"
+            key += ":attachment"
         if key in seen:
             continue
         seen[key] = row["at"]
-        if MATERIAL.search(text):
+        if match:
             state.setdefault("pauses", {})[symbol] = {
                 "at": row["at"],
                 "title": text[:240],

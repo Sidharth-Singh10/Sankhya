@@ -132,8 +132,10 @@ NSE XBRL, publication-time valuations, simple bonus and split adjustments and
 dated ownership comparisons are in place. Live BSE coverage, complex corporate
 actions and conversion of remaining manual confirmations are still open.
 
-Later work covers sector-specific operating
-metrics, Indian macro data, portfolio risk and historical evaluation. The
+Sector research now combines page-level operating evidence with banking
+ratios, TRAI subscriptions, World Bank commodity prices and issuer ETF data.
+See the [sector input contracts](docs/india-data.md#sector-research).
+Later work covers Indian macro data, portfolio risk and historical evaluation. The
 [research roadmap](docs/india-research-roadmap.md) tracks milestones, candidate
 sources and acceptance checks for the CLI and companion deployment.
 

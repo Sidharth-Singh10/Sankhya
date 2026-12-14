@@ -57,6 +57,43 @@ IST, optional `revised_Date`, `xbrl` as the original BSE HTTPS URL, and
 are required. The checksum detects local changes; verify provenance separately.
 An empty `bse_checks` means no independent comparison.
 
+## Sector research
+
+The deployment builds `sector_report` at research time. The Python parsers
+accept supplied files; network access, PDF conversion, caching and delivery
+are companion responsibilities. These reports do not set entry conditions.
+
+| Input                      | Observation and cutoff                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sectors.operating_report` | Quarterly filing no older than 150 days from period end. NSE attachments at most 110 days old and published by the timezone-aware cutoff.                                                |
+| `sectors.bank_changes`     | Standalone CET-1 and gross/net NPA changes in percentage points, matching issuer, ISIN, period spacing and publication cutoff.                                                           |
+| `sectors.event_report`     | Up to three matching attachments per issuer over 30 days (45 for autos). Unread or skipped attachments remain explicit.                                                                  |
+| `sectors.broadband`        | Monthly [TRAI](https://www.trai.gov.in/release-publication/reports/telecom-subscriptions-reports) wired and wireless broadband counts, up to 75 days from month end and 45 from listing. |
+| `commodities.parse`        | Monthly [World Bank Pink Sheet](https://www.worldbank.org/en/research/commodity-markets), adjacent monthly averages, up to 62 days from period end and 45 from release.                  |
+| `fund_tracking.tracking`   | Nippon India daily tracking error (7 days) and monthly one-year tracking difference (45 days). Match the full scheme name and percentage cell format.                                    |
+| `fund_tracking.fund_size`  | Issuer month-end AUM in INR crore (62 days). Separate from average AUM, NAV and trading volume.                                                                                          |
+
+```python
+from india import sectors
+
+# filing is the latest eligible standalone bank record from financials.asof.
+# Each document has symbol, NSE archive URL, at (IST), and kind:
+# release, presentation, transcript or results. Text uses "PAGE 1 ..." markers.
+report = sectors.operating_report(symbol, "Banking", cutoff, filing, documents)
+changes = sectors.bank_changes(records, cutoff, filing)
+```
+
+`reported` contains structured facts. `candidates` retain the number, unit,
+page and an index into `sources`; `passages` are keyword matches only.
+Check actuals versus guidance, segment, table headings and quarter versus
+year-to-date before use. `unknown` in a company report means no matching
+passage, not a zero value. An empty screen does not prove event absence.
+Global benchmarks are not issuer realisations or Indian procurement prices.
+The pharma screen uses today's constituents and exchange disclosures, not
+historical membership or a regulator's independent finding. If a fund file
+only gives an observation date, use first collection as the earliest known
+availability; never backdate it in a replay.
+
 ## Confirmation and recovery
 
 `reviewed_rule` parses explicit predicates. `binding_key` binds a reviewed

@@ -1,6 +1,6 @@
 # Indian equity and ETF research roadmap
 
-Planning baseline: 14 December 2026. **Phases 2–4 are in progress together.**
+Planning baseline: 14 December 2026. **Phase 5 is in progress.**
 
 TradingAgents researches and proposes levels. Deterministic code verifies the
 evidence, evaluates conditions and sends review alerts. The user decides sector
@@ -107,10 +107,20 @@ and deduplication. No unverified confirmation or automated order is allowed.
 - [ ] Reconcile BSE ownership independently, extend deal history, and resolve
       complex corporate actions with verified entitlement and allocation records.
 
+## Phase 5 — Sector providers
+
+- [x] Screen ten company sectors for dated operating evidence. Separate PDF
+      leads from structured banking ratios and flag contradictory candidates.
+- [x] Collect quarterly and annual bank ratio changes, monthly TRAI broadband
+      counts, World Bank input benchmarks and issuer ETF tracking and AUM.
+- [x] Screen recent NSE orders, sales, commissioning and regulatory disclosures
+      including the current pharma index basket. See [data contracts](india-data.md#sector-research).
+- [ ] Extend independent coverage: VAHAN/SIAM, PPAC, CERC, FDA, domestic
+      commodity prices, ETF creations/redemptions and the outstanding metrics
+      in the target table below. Audit coverage before promoting any signal.
+
 ## Remaining phases
 
-- [ ] **5 — Sector providers.** Implement the sector inputs below, with
-      publication dates, update frequencies and freshness limits for each series.
 - [ ] **6 — Macro and market conditions.** Add MoSPI CPI, RBI DBIE policy-rate
       and bond-yield history, NSE/NSDL institutional flows, market breadth,
       sector rotation and relative strength. Flag stale macro releases.

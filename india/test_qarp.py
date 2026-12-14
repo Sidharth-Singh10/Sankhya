@@ -12,6 +12,16 @@ CASES = {"bear": BASE | {"growth": 0.04}, "base": BASE, "bull": BASE | {"growth"
 
 
 class QualityResearch(unittest.TestCase):
+    def test_multiple_citations_require_every_source(self):
+        refs = REFS | {"call": {"date": DAY, "url": "https://example.org/call"}}
+        item = SOURCE | {"ref": "report, call"}
+        self.assertTrue(q.cited(item, refs, DAY))
+        for bad in ("report,unknown", "report,", "report,,call"):
+            self.assertFalse(q.cited(item | {"ref": bad}, refs, DAY))
+        for stamp in ("2026-12-15", "2025-12-01"):
+            refs["call"]["date"] = stamp
+            self.assertFalse(q.cited(item, refs, DAY))
+
     def test_comparable_yoy_only(self):
         common = {
             "scope": "Consolidated",

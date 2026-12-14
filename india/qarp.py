@@ -43,7 +43,14 @@ def positive(x):
 def cited(item, sources, day):
     if not isinstance(item, dict) or not isinstance(item.get("ref"), str):
         return False
-    ref = sources.get(item["ref"])
+    # A model may cite several filings. Every key must independently qualify.
+    keys = [key.strip() for key in item["ref"].split(",")]
+    return all(key and _valid_source(sources.get(key), day) for key in keys) and bool(
+        isinstance(item.get("why"), str) and item["why"].strip()
+    )
+
+
+def _valid_source(ref, day):
     try:
         url = urlsplit(ref["url"])
         return bool(
@@ -52,8 +59,6 @@ def cited(item, sources, day):
             and 0
             <= (date.fromisoformat(day) - date.fromisoformat(ref["date"])).days
             <= 150
-            and isinstance(item["why"], str)
-            and item["why"].strip()
         )
     except (ValueError, TypeError, KeyError, AttributeError):
         return False

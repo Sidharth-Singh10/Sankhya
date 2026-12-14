@@ -44,6 +44,56 @@ cash flows. It omits the prior rating. A missing journal cannot prove
 confirmation, so archive timing defaults to `unknown`. Do not substitute
 this EQ adapter for ETFs, BSE-only listings or other series.
 
+The default packet version (2) binds sector ratios and their changes to
+the exact dated filing and scope. Standalone banking ratios are not
+consolidated ratios. Where the archive provides an aligned four-quarter
+valuation, its provenance travels with the latest quarter. Use `version=1`
+only to reconstruct a previous experiment. Changing a packet starts a new
+comparison, even on the same research date.
+
+### Recovering missing evidence
+
+`india.filing_coverage` is a separate, opt-in acquisition path. Use a new
+private cache for each observation vintage. The archive is not an immutable
+record of what was published at an earlier date.
+
+```python
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from india import filing_coverage as coverage
+from india.financials import IST
+
+# Supply the dated constituent map {symbol: ISIN} for equities only.
+def recover_quarter(identities, period: date, cutoff: datetime, cache: Path):
+    start = period + timedelta(days=1)
+    index = []
+    while start <= cutoff.astimezone(IST).date():
+        end = min(start + timedelta(days=89), cutoff.astimezone(IST).date())
+        index.extend(coverage.window(start, end, cache))
+        start = end + timedelta(days=1)
+    filings = coverage.recover(index, identities, period, cutoff, cache)
+    notices, gaps = coverage.announcements(period + timedelta(days=1),
+                                            cutoff, cache, identities)
+    return filings, notices, gaps
+```
+
+In a multi-quarter replay use the same non-overlapping publication windows
+for all periods. Each window must reconcile page numbers, returned row counts
+and accessions. Do not retry a denied request by silently changing identities.
+Keep symbol-only announcement leads out of verified issuer evidence. An
+empty feed does not establish that no events occurred. A standalone-only
+report cannot fill a consolidated quarter. Preserve failed accessions and
+consult signed PDFs when an issuer identifier conflicts. Use `attachment`
+to fingerprint eligible exchange or known issuer PDFs for manual review;
+identical hashes are one document. `corroborate` compares independently
+archived BSE XML only for the same instrument, period and scope.
+
+Run `financials.valuation` only after share-basis checks on the dated action
+exports. `listings.action_screen(..., since=...)` can restrict the audit to
+a declared time window, not a reconstruction since listing. A zero diluted
+EPS alongside nonzero basic EPS blocks P/E until reconciled. A price/book
+ratio may remain available; that does not make earnings comparable.
+
 Write the returned dict using `json.dumps` outside the checkout. See
 `india/test_committee.py` for a synthetic packet.
 

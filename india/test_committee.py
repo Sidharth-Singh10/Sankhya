@@ -167,6 +167,24 @@ class CommitteeTests(unittest.TestCase):
         self.assertEqual(packet["timing"], "unknown")
         with self.assertRaisesRegex(ValueError, "volume"):
             replay(csv.replace(b"500", b"501"))
+        ref = {
+            "scope": "Standalone",
+            "period": "2026-09-30",
+            "published": "2026-11-02T18:00:00+05:30",
+            "url": "https://example.org/bank",
+        }
+        evidence["financials"]["latest"]["Standalone"] = {
+            **ref,
+            "symbol": "TEST",
+            "metrics": {"cet1_pct": 13.0},
+        }
+        evidence["sector_report"].update(filing=ref, reported={"cet1_pct": 13.0})
+        self.assertEqual(
+            replay()["sources"]["sector"]["data"]["filing"]["scope"], "Standalone"
+        )
+        evidence["sector_report"]["reported"]["cet1_pct"] = 14.0
+        with self.assertRaisesRegex(ValueError, "sector basis"):
+            replay()
         context["portfolio"]["stale_snapshot"] = True
         with self.assertRaisesRegex(ValueError, "portfolio"):
             replay()

@@ -9,11 +9,13 @@ from datetime import date, datetime
 from . import committee, qarp
 
 
-def freeze(report_bytes, evidence_bytes, exchange_bytes, symbol, day):
+def freeze(report_bytes, evidence_bytes, exchange_bytes, symbol, day, *, version=2):
     """Caller chooses the three local archives; never follow paths in input JSON."""
     row = json.loads(report_bytes)
     evidence = json.loads(evidence_bytes)
     when = date.fromisoformat(day)
+    if version not in (1, 2):
+        raise ValueError("unknown packet version")
     if (
         row["version"] != qarp.VERSION
         or hashlib.sha256(evidence_bytes).hexdigest() != row["sha256"]
@@ -89,6 +91,67 @@ def freeze(report_bytes, evidence_bytes, exchange_bytes, symbol, day):
             for k in ("sector", "reported", "bank_changes", "unknown", "sources")
         },
     )
+    if version == 2:
+        # Banking ratios can be standalone even when the main filing is consolidated.
+        reference = sector.get("filing")
+        if sector.get("reported") or sector.get("bank_changes"):
+            if not reference or reference.get("scope") not in (
+                "Standalone",
+                "Consolidated",
+            ):
+                raise ValueError("missing sector reporting scope")
+            basis = fin["latest"].get(reference["scope"])
+            if (
+                not basis
+                or basis["symbol"] != symbol
+                or any(
+                    reference[k] != basis[k]
+                    for k in ("scope", "period", "url", "published")
+                )
+                or reference["published"][:10] > day
+                or (filing and basis["isin"] != filing["isin"])
+                or any(
+                    basis["metrics"].get(k) != v
+                    for k, v in (sector.get("reported") or {}).items()
+                )
+            ):
+                raise ValueError("unmatched sector basis")
+            sources["sector"]["data"]["filing"] = reference
+            sources["sector"]["data"]["scope_note"] = (
+                "Reported metrics and changes use this filing scope. Do not mix with other scopes."
+            )
+        points = fin.get("monthly_close_valuations", [])
+        if points and filing:
+            point = points[-1]
+            refs = point.get("filings") or []
+            if (
+                point.get("as_of", "")[:10] == day
+                and point.get("close") == row["price"]
+                and len(refs) == 4
+                and refs[0]["sha256"] == filing["sha256"]
+                and all(ref["published"] <= point["as_of"] for ref in refs)
+                and not point.get("excluded")
+                and not point.get("eps_gap")
+            ):
+                add(
+                    "trailing",
+                    {
+                        "scope": "Consolidated",
+                        **{
+                            k: point[k]
+                            for k in (
+                                "as_of",
+                                "periods",
+                                "filings",
+                                "four_quarter_diluted_eps",
+                                "pe",
+                                "approx_pb",
+                                "adjustments",
+                            )
+                            if k in point
+                        },
+                    },
+                )
     owner = fin.get("ownership", {})
     if owner.get("symbol", symbol) != symbol or owner.get("retrieved", day)[:10] > day:
         raise ValueError("wrong ownership evidence")
@@ -120,5 +183,7 @@ def freeze(report_bytes, evidence_bytes, exchange_bytes, symbol, day):
         "timing": "unknown",
         "sources": sources,
     }
+    if version == 2:
+        packet["version"] = 2
     committee.validate(packet)
     return packet

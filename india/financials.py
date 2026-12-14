@@ -211,6 +211,20 @@ def asof(records, when, scope):
     return [available[p] for p in sorted(available, reverse=True)]
 
 
+def suspect_zero_diluted(record):
+    """Some instances use zero for an unreported diluted EPS. Never substitute basic."""
+    if record["metrics"].get("eps") != 0:
+        return False
+    for tag in (
+        "BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
+        "BasicEarningsPerShareAfterExtraordinaryItems",
+    ):
+        basic = record.get("facts", {}).get("quarter." + tag, {})
+        if basic.get("unit") == "INR/shares" and basic.get("value") not in (0, None):
+            return True
+    return False
+
+
 def valuation(records, when, close, actions):
     rows = asof(records, when, "Consolidated")[:4]
     if not rows or not math.isfinite(close) or close <= 0:
@@ -259,7 +273,9 @@ def valuation(records, when, close, actions):
             for r in rows
         ],
     }
-    if (
+    if any(suspect_zero_diluted(row) for row in rows):
+        out["eps_gap"] = "zero diluted EPS with nonzero basic EPS needs filing review"
+    elif (
         len(rows) == 4
         and all(80 <= (a - b).days <= 100 for a, b in itertools.pairwise(dates))
         and all("eps" in m and m.get("face", 0) > 0 for m in metrics)

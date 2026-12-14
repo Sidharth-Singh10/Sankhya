@@ -55,15 +55,18 @@ def action_urls(year, end):
     return url, url + "&csv=true"
 
 
-def action_screen(identity, exports):
+def action_screen(identity, exports, *, since=None):
     """Reconcile both market exports including duplicates, then screen by symbol AND ISIN."""
     listed = date.fromisoformat(identity["listed"])
     observed = date.fromisoformat(identity["observed"])
     if listed > observed:
         raise ValueError("listing after evidence date")
+    start_date = max(listed, since) if since else listed
+    if start_date > observed:
+        raise ValueError("action window after evidence date")
     evidence = []
     events = []
-    for year in range(listed.year, observed.year + 1):
+    for year in range(start_date.year, observed.year + 1):
         start = date(year, 1, 1)
         end = min(observed, date(year, 12, 31))
         raw, sheet = exports[year]
@@ -88,6 +91,8 @@ def action_screen(identity, exports):
         ):
             raise ValueError("market action window incomplete")
         for r, ex in zip(rows, dates, strict=True):
+            if since and ex < since:
+                continue
             if not r.get("isin") or not r.get("symbol"):
                 raise ValueError("missing market identifier")
             symbol = r["symbol"] == identity["symbol"]
@@ -109,7 +114,11 @@ def action_screen(identity, exports):
         "identity": identity,
         "exports": evidence,
         "events": events,
-        "scope": "NSE market ex-date screen since listing. Same-provider exports, not proof of no dilution or pre-listing changes.",
+        "scope": (
+            f"NSE market ex-date screen from {start_date}. Earlier changes not assessed."
+            if since
+            else "NSE market ex-date screen since listing. Same-provider exports, not proof of no dilution or pre-listing changes."
+        ),
     }
 
 

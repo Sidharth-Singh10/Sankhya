@@ -76,6 +76,16 @@ class Filings(unittest.TestCase):
             ),
         )
         self.assertNotIn("pe", valuation(records, cutoff, 80, None))
+        records[1]["metrics"]["eps"] = 0
+        basic = {"unit": "INR/shares", "value": 2}
+        records[1]["facts"] = {
+            "quarter.BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations": basic
+        }
+        self.assertNotIn("pe", valuation(records, cutoff, 80, []))
+        basic["value"] = 0
+        self.assertEqual(
+            valuation(records, cutoff, 80, [])["four_quarter_diluted_eps"], 6
+        )
         self.assertEqual(
             reconcile({"four_quarter_diluted_eps": 10.27}, {}, {"trailing_eps": 2.89})[
                 0

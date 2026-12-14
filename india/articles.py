@@ -69,6 +69,54 @@ def articles(symbol, day):
     return sorted(records.items(), key=lambda pair: pair[1]["published"])[-4:]
 
 
+def transcript(item, text, labels, cutoff):
+    """Screen extracted exchange PDF text; short notices are not call transcripts."""
+    at = datetime.fromisoformat(item["at"])
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=IST)
+    if cutoff.tzinfo is None or not 0 <= (cutoff - at).total_seconds() <= 125 * 86400:
+        raise ValueError("transcript outside publication window")
+    if not re.search(r"\btranscript\b", item["title"], re.IGNORECASE):
+        raise ValueError("not a transcript filing")
+    pages = re.split(r"(?m)^PAGE \d+\s", text)[1:]
+    body = " ".join(text.split())
+    if (
+        len(pages) < 3
+        or len(body) < 5000
+        or not any(
+            re.search(r"\b" + re.escape(label) + r"\b", body[:4000], re.IGNORECASE)
+            for label in labels
+            if label
+        )
+        or not re.search(
+            r"conference call|earnings call|transcript|analyst meet",
+            body[:6000],
+            re.IGNORECASE,
+        )
+    ):
+        raise ValueError("notice only, unreadable call or issuer mismatch")
+    excerpts = []
+    for n, page in enumerate(pages, 1):
+        clean = " ".join(page.split())
+        hit = re.search(
+            r"\b(guidance|capex|cash flow|margins?|outlook|asset quality|realisation|realization|tariffs?|demand)\b",
+            clean,
+            re.IGNORECASE,
+        )
+        if hit:
+            excerpts.append(
+                {"page": n, "text": clean[max(0, hit.start() - 90) : hit.end() + 220]}
+            )
+    return {
+        "published": at.isoformat(),
+        "pages": len(pages),
+        "source": item["url"],
+        "text_sha256": hashlib.sha256(text.encode()).hexdigest(),
+        "excerpts": excerpts[:5],
+        "scope": "Call commentary and questions; not independently verified financial facts.",
+    }
+
+
 def published_extract(item, html, labels, *, archive=None):
     """Only public articleBody metadata from a matching dated publisher record."""
     host = urlsplit(item["url"]).hostname or ""

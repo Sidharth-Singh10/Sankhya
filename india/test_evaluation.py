@@ -55,6 +55,28 @@ class SignalAudit(unittest.TestCase):
             horizons=(1, 2, 5),
         )
 
+    def test_live_handoff_requires_unique_confirmed_receipt(self):
+        row = self.observation()
+        run = {
+            "markers": ["Review ID: " + row["id"][:24]],
+            "status": "completed",
+            "outcome": "delivered",
+            "receipt": "delivered",
+            "failure_notice": False,
+        }
+        self.assertEqual(ev.handoff(row, [run]), "delivered")
+        for runs in (
+            [],
+            [run, run],
+            [run | {"markers": run["markers"] * 2}],
+            [run | {"receipt": None}],
+            [run | {"failure_notice": True}],
+            [run | {"markers": []}],
+        ):
+            self.assertEqual(ev.handoff(row, runs), "unverified")
+        with self.assertRaises(ValueError):
+            ev.handoff(self.observation(mode="simulation"), [run])
+
     def test_duplicates_and_immature_horizons(self):
         row = self.observation()
         report = self.score([row, row])

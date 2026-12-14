@@ -19,7 +19,15 @@ details matched to the dated quarterly index. `OneD` is a cross-check; `FourD`
 is never substituted. Where the XML lacks a declared quarter, require both
 result accession fields and flag `xml_context_missing`. Retain the index ISIN
 when a contemporaneous EQ file supplies an updated security identifier.
-Do not infer book value from EPS. Missing bank equity limits P/B history.
+For banks, pair `OneD` paid-up equity capital with `OneI` reserves only
+when both contexts identify the same issuer, are unsegmented and cover the
+same closing date. Retain XML and result hashes. Missing equity limits P/B
+history; never infer book value from EPS.
+
+`actions.continuing_basis` requires a reviewed event, hashed allotment and
+cost documents and four reviewed consolidated quarters entirely after the
+scheme took effect. Discontinued EPS must be zero. Only the matched event
+is cleared. Tax allocations never scale EPS; a loss still precludes P/E.
 Five-year outcomes use gross cash held without reinvestment, exclude ambiguous
 entitlements, and overlap within the current universe. They cannot establish
 out-of-sample forecast accuracy or account returns.
@@ -40,7 +48,29 @@ JSON preview. Missing trades do not prove absence. PPAC workbooks cover
 completed months only. Indian basket prices are not producer realisations;
 the production series covers nomination blocks only. The FDA country filter
 identifies recalling firms, not manufacturing sites or listed parents.
-RBI Handbook effective dates do not establish original publication dates.
+`match_recalls` uses legal names from a dated EQ constituent list. A missing
+match says nothing about subsidiaries, distributors or production sites.
+
+`rate_vintage` checks each RBI annual index against its dated policy table.
+`rate_revisions` compares overlapping windows after the release day. Historical
+downloads cannot prove what was available when a policy change took effect.
+Keep original-vintage simulations disabled.
+
+`registrations` checks one VAHAN maker and the sum of calendar months
+against its dashboard total before removing the unfinished month. These
+are revisable active registrations, not wholesale shipments. For CERC use
+the **posting** date for availability; verify the PDF before interpreting
+an order. A petition title does not establish an approved tariff.
+`fund_flows` takes decoded AMFI worksheet rows in INR crore and reconciles
+subscriptions less redemptions to net flows. Gold ETF, Equity ETF and
+Other ETFs are different categories, never individual fund flows.
+
+`articles.transcript` screens issuer identity, publication window, length
+and page markers. The collector verifies PDF bytes and stores the exchange
+notice and attachment hashes. For a linked transcript, pass a trusted
+`issuer_host` to `sectors.operating_report` and the collector's `verification`
+record on the document. The report checks source, issuer and extracted
+text digest. Call excerpts can include questions and forecasts.
 
 ## Filing and ownership identity
 
@@ -234,6 +264,12 @@ different monitor engine requires its archived version. Official decisions
 are checked against supplied closes and volumes. Identical records count
 once. A visit can have both a touch and a confirmation, so event classes
 are not additive. A gap or invalidation is not a confirmed opportunity.
+
+`evaluation.handoff` accepts only replay-verified live notification intents.
+Supply scheduler outputs restricted to the matching job and observation
+interval, joined to receipts by execution ID. Missing, duplicated or
+conflicting evidence is unverified. A delivered status records scheduler
+handoff, not a Telegram read receipt or an investment outcome.
 
 Outcomes start at the session close even for an intraday observation. They
 measure unadjusted price changes, not executable fills, dividends, fees or

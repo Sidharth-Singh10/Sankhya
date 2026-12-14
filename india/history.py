@@ -36,6 +36,38 @@ def detail_url(r):
     )
 
 
+def bank_book(root, symbol, end, face):
+    """Pair quarterly INR capital with unsegmented same-issuer closing reserves."""
+    reserves = root.findall("{*}ReservesAndSurplus[@contextRef='OneI']")
+    if not reserves:
+        return {}
+    for key in ("OneD", "OneI"):
+        (context,) = root.findall(f"{{*}}context[@id='{key}']")
+        if (
+            context.findtext(".//{*}identifier") != symbol
+            or context.find(".//{*}segment") is not None
+            or context.find(".//{*}scenario") is not None
+        ):
+            raise ValueError("unmatched banking context")
+    if context.findtext(".//{*}instant") != str(end):
+        raise ValueError("unmatched balance sheet date")
+    (unit,) = root.findall("{*}unit[@id='INR']")
+    (capital,) = root.findall("{*}PaidUpValueOfEquityShareCapital[@contextRef='OneD']")
+    (reserve,) = reserves
+    if unit.findtext("{*}measure") != "iso4217:INR" or any(
+        n.get("unitRef") != "INR" for n in (capital, reserve)
+    ):
+        raise ValueError("unexpected balance sheet units")
+    amount, retained = float(capital.text), float(reserve.text)
+    if not all(math.isfinite(x) and x > 0 for x in (amount, retained, face)):
+        raise ValueError("invalid banking balance")
+    return {
+        "share_capital": amount,
+        "implied_shares": amount / face,
+        "reserves": retained,
+    }
+
+
 def legacy(row, raw, xml=None):
     """NSE legacy detail endpoint only. Never assign cumulative FourD facts to OneD."""
     data = json.loads(raw)
@@ -148,6 +180,11 @@ def legacy(row, raw, xml=None):
         } != {face}:
             raise ValueError("quarterly detail differs from XML")
         out.update(xml_url=row["xbrl"], xml_sha256=hashlib.sha256(xml).hexdigest())
+        if row.get("bank") == "B" and contexts:
+            try:
+                out["metrics"].update(bank_book(root, row["symbol"], end, face))
+            except (TypeError, ValueError) as exc:
+                out["book_excluded"] = str(exc)
     elif data.get("conNonCon") != "Consolidated":
         raise ValueError("unverified consolidation")
     return out

@@ -215,7 +215,7 @@ def age(stamp, cutoff):
     return (cutoff.astimezone(IST).date() - observed.astimezone(IST).date()).days
 
 
-def operating_report(symbol, sector, cutoff, filing, documents):
+def operating_report(symbol, sector, cutoff, filing, documents, *, issuer_host=None):
     """documents: iterable of (NSE disclosure metadata, page-marked plain text)."""
     labels = {
         "Banking": "nim casa slippages credit_cost cet1 gnpa nnpa",
@@ -264,20 +264,38 @@ def operating_report(symbol, sector, cutoff, filing, documents):
             if k in filing["metrics"]
         }
     priority = ["release", "presentation", "transcript", "results"]
+    exchanges = {
+        "nsearchives.nseindia.com",
+        "nsearchives.nseindia.in",
+        "archives.nseindia.com",
+    }
     for doc, text in sorted(
         documents, key=lambda pair: priority.index(pair[0]["kind"])
     ):
         url = urlsplit(doc["url"])
+        verification = doc.get("verification") or {}
+        notice = urlsplit(verification.get("announcement", ""))
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        linked = bool(
+            issuer_host
+            and url.hostname == issuer_host
+            and doc["kind"] == "transcript"
+            and notice.scheme == "https"
+            and notice.hostname in exchanges
+            and verification.get("symbol") == symbol
+            and verification.get("source") == doc["url"]
+            and verification.get("text_sha256") == digest
+            and all(
+                re.fullmatch(r"[a-f0-9]{64}", verification.get(k, ""))
+                for k in ("pdf_sha256", "announcement_sha256")
+            )
+        )
         try:
             if (
                 doc.get("symbol") != symbol
                 or url.scheme != "https"
-                or url.hostname
-                not in {
-                    "nsearchives.nseindia.com",
-                    "nsearchives.nseindia.in",
-                    "archives.nseindia.com",
-                }
+                or (url.hostname not in exchanges and not linked)
+                or (verification and verification.get("text_sha256") != digest)
                 or age(doc["at"], cutoff) > 110
                 or doc["at"][:10] < period
             ):
@@ -289,7 +307,8 @@ def operating_report(symbol, sector, cutoff, filing, documents):
         report["sources"].append(
             {
                 **{k: doc[k] for k in ("url", "kind", "at")},
-                "text_sha256": hashlib.sha256(text.encode()).hexdigest(),
+                "text_sha256": digest,
+                **({"announcement": verification["announcement"]} if linked else {}),
             }
         )
         for page in re.split(r"(?m)^PAGE ", text)[1:]:

@@ -1,8 +1,88 @@
 """Share basis changes. Never infer a rights price or demerger allocation."""
 
+import hashlib
+import itertools
+import math
 import re
-from datetime import datetime
+from datetime import date, datetime
 from fractions import Fraction
+
+
+def continuing_basis(rows, events, review, documents, when):
+    """Verify a reviewed demerger before using four wholly post-scheme quarters.
+
+    Tax cost allocation is evidence of the scheme, never an EPS multiplier.
+    """
+    effective = date.fromisoformat(review["effective"])
+    ex = date.fromisoformat(review["record_date"])
+    if (
+        when.tzinfo is None
+        or not effective <= ex <= when.date()
+        or review["symbol"] == review["resulting_symbol"]
+        or Fraction(review["ratio"]) <= 0
+    ):
+        raise ValueError("invalid scheme terms")
+    costs = [Fraction(review[k]) for k in ("retained_pct", "resulting_pct")]
+    if sum(costs) != 100 or min(costs) <= 0:
+        raise ValueError("invalid cost allocation")
+    for kind in ("allotment", "allocation"):
+        source = review[kind]
+        at = datetime.fromisoformat(source["published"])
+        if (
+            not at.tzinfo
+            or at > when
+            or at.date() < ex
+            or not re.fullmatch(
+                r"https://nsearchives\.nseindia\.(in|com)/corporate/[^/]+\.pdf",
+                source["url"],
+            )
+            or hashlib.sha256(documents[kind]).hexdigest() != source["sha256"]
+        ):
+            raise ValueError("unverified scheme source")
+    if len(rows) != 4 or [r["sha256"] for r in rows] != review["filings"]:
+        raise ValueError("unreviewed filing set")
+    dates = [date.fromisoformat(r["period"]) for r in rows]
+    if (
+        dates[0] > when.date()
+        or (dates[-1] - effective).days < 80
+        or any(not 80 <= (a - b).days <= 100 for a, b in itertools.pairwise(dates))
+    ):
+        raise ValueError("period overlaps scheme or is incomplete")
+    for r in rows:
+        if (
+            r["symbol"] != review["symbol"]
+            or r["isin"] != review["isin"]
+            or r["scope"] != "Consolidated"
+            or datetime.fromisoformat(r["published"]) > when
+        ):
+            raise ValueError("unmatched issuer or reporting scope")
+        facts = r["facts"]
+        prefix = "quarter.DilutedEarningsLossPerShareFrom"
+        eps = r["metrics"]["eps"]
+        continuing = facts[prefix + "ContinuingOperations"]
+        if (
+            not math.isfinite(eps)
+            or continuing["value"] != eps
+            or date.fromisoformat(continuing["start"]) < effective
+            or any(
+                facts[prefix + suffix]["unit"] != "INR/shares"
+                for suffix in ("ContinuingOperations", "DiscontinuedOperations")
+            )
+            or facts[prefix + "DiscontinuedOperations"]["value"] != 0
+        ):
+            raise ValueError("discontinued earnings or missing continuing basis")
+    matched = [
+        e
+        for e in events
+        if e["symbol"] == review["symbol"]
+        and e.get("isin") == review["isin"]
+        and classify(e["subject"])[0] == "demerger"
+        and e["recDate"] == e["exDate"]
+        and datetime.strptime(e["exDate"], "%d-%b-%Y").date() == ex
+    ]
+    if len(matched) != 1:
+        raise ValueError("unmatched scheme event")
+    return [e for e in events if e is not matched[0]]
 
 
 def classify(subject):

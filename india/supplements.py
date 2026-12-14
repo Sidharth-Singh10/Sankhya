@@ -89,12 +89,16 @@ def deal_archive(day, kind):
     }
 
 
-def rate_history(raw, day):
-    """RBI Handbook table 40: only explicitly changed cells, no forward filling."""
+def rate_history(raw, day, source=RATES):
+    """RBI Handbook: only explicitly changed cells, no forward filling."""
     page = raw.decode("utf-8-sig")
     if "Major Monetary Policy Rates and Reserve Requirements" not in page:
         raise ValueError("unexpected RBI table")
     keys = ("bank", "repo", "reverse_repo", "sdf", "msf", "crr", "slr")
+    if "Standing Deposit Facility" not in re.sub(
+        r"\s+", " ", re.sub("<[^>]+>", " ", page)
+    ):
+        keys = tuple(k for k in keys if k != "sdf")
     series = []
     for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.IGNORECASE | re.DOTALL):
         cells = [
@@ -115,11 +119,273 @@ def rate_history(raw, day):
     if not series:
         raise ValueError("no dated RBI observations")
     return {
-        "source": RATES,
+        "source": source,
         "observed": day,
         "vintage_verified": False,
         "sha256": hashlib.sha256(raw).hexdigest(),
         "series": sorted(series, key=lambda r: r["effective"]),
+    }
+
+
+def rate_vintage(index, raw, observed):
+    """Bind the separately dated annual index to its policy table. No release-time inference."""
+    page = index.decode("utf-8-sig")
+    (stamp,) = re.findall(
+        r'<td class="tableheader"[^>]+><b>([A-Z][a-z]+ \d+, \d{4})<b>', page
+    )
+    (link,) = re.findall(
+        r"""href=["']?(PublicationsView\.aspx\?id=\d+)["']?>Table [^<]*Policy Rates""",
+        page,
+        re.IGNORECASE,
+    )
+    published = datetime.strptime(stamp, "%b %d, %Y").date()
+    if published > date.fromisoformat(
+        observed
+    ) or f"Date : {stamp}</b>" not in raw.decode("utf-8-sig"):
+        raise ValueError("unmatched RBI release")
+    result = rate_history(raw, observed, "https://www.rbi.org.in/Scripts/" + link)
+    if result["series"][-1]["effective"] > str(published):
+        raise ValueError("post-release change in archive")
+    return result | {
+        "published": str(published),
+        "index_sha256": hashlib.sha256(index).hexdigest(),
+        "earliest_use": str(published + timedelta(days=1)),
+    }
+
+
+def rate_revisions(vintages, day):
+    """Compare only shared coverage. Release dates do not certify immutable original bytes."""
+    snapshots = []
+    revisions = []
+    previous = {}
+    for v in sorted(vintages, key=lambda x: x["published"]):
+        if v["earliest_use"] > day:
+            continue
+        current = {x["effective"]: x["changes_pct"] for x in v["series"]}
+        if len(current) != len(v["series"]):
+            raise ValueError("duplicate change date")
+        if previous:
+            start = max(min(previous), min(current))
+            end = min(max(previous), max(current))
+            for d in sorted(previous.keys() | current.keys()):
+                if start <= d <= end and previous.get(d) != current.get(d):
+                    revisions.append(
+                        {
+                            "effective": d,
+                            "release": v["published"],
+                            "before": previous.get(d),
+                            "after": current.get(d),
+                        }
+                    )
+        snapshots.append(
+            {k: v[k] for k in ("published", "sha256", "source", "earliest_use")}
+        )
+        previous = current
+    return {
+        "releases": snapshots,
+        "revisions": revisions,
+        "historical_simulation": False,
+    }
+
+
+def fund_flows(rows, month):
+    """AMFI scheme-category aggregates, never individual ETF unit creations."""
+    at = datetime.strptime(month, "%Y-%m")
+    headings = rows[2]
+    stamp = at.strftime("%B %Y")
+    for i, field in enumerate(
+        ("Funds Mobilized", "Repurchase/Redemption", "Net Inflow"), 4
+    ):
+        name = " ".join(headings[i].split()).replace("/ ", "/")
+        if (
+            not name.startswith(field)
+            or stamp not in name
+            or "INR in crore" not in name
+        ):
+            raise ValueError("unmatched AMFI month or units")
+    result = {}
+    for category in ("Gold ETF", "Equity ETF", "Other ETFs"):
+        matches = [x for x in rows if str(x[1]).strip().lower() == category.lower()]
+        if not matches and category != "Gold ETF":
+            continue
+        (row,) = matches
+        gross, redeemed, net = map(float, row[4:7])
+        if (
+            not all(math.isfinite(x) for x in (gross, redeemed, net))
+            or min(gross, redeemed) < 0
+            or abs(gross - redeemed - net) > 0.02
+        ):
+            raise ValueError("unreconciled fund flow")
+        result[category] = {"subscriptions": gross, "redemptions": redeemed, "net": net}
+    return {
+        "month": month,
+        "unit": "INR crore, industry category only",
+        "categories": result,
+    }
+
+
+VAHAN = "https://analytics.parivahan.gov.in/analytics/publicdashboard/vahandashboard/"
+CERC = "https://www.cercind.gov.in/recent_orders.html"
+
+
+def registration_urls(maker, year):
+    """Calendar-year VAHAN dashboard with both default active registration categories."""
+    params = dict.fromkeys(
+        (
+            "stateCode",
+            "vehicleClasses",
+            "vehicleSubCategories",
+            "vehicleEmissions",
+            "vehicleFuels",
+            "vehicleCategoryGroup",
+            "evType",
+            "vehicleStatus",
+            "vehicleOwnerType",
+            "vehicleType",
+            "archiveTypePA",
+            "archiveTypeTA",
+            "archiveTypeNA",
+        ),
+        "",
+    )
+    params.update(
+        fromYear=year,
+        toYear=year,
+        rtoCode=0,
+        fitnessCheck=0,
+        timePeriod=0,
+        vehicleMakers=maker,
+        archiveTypeAC="ACTIVE_COMPLIANT",
+        archiveTypeANC="ACTIVE_NON_COMPLIANT",
+    )
+    return [
+        VAHAN + "top5Makerchart?" + urlencode(params),
+        VAHAN
+        + "durationWiseRegistrationTable?"
+        + urlencode(params | {"calendarType": 3}),
+    ]
+
+
+def registrations(maker, year, day, chart, table):
+    """Reconcile the maker total, including the unfinished month, before excluding it."""
+    data = json.loads(chart)
+    if not maker or [s.upper() for s in data["labels"]] != [maker.upper()]:
+        raise ValueError("unmatched vehicle maker")
+    (series,) = data["datasets"]
+    (total,) = series["data"]
+    values = {}
+    for row in json.loads(table):
+        period = datetime.strptime(row["yearAsString"], "%Y-%B")
+        key = period.strftime("%Y-%m")
+        n = row["registeredVehicleCount"]
+        if (
+            key > day[:7]
+            or period.year != year
+            or key in values
+            or type(n) is not int
+            or n < 0
+        ):
+            raise ValueError("unexpected registration month")
+        values[key] = n
+    expected = min(
+        12, (date.fromisoformat(day).year - year) * 12 + date.fromisoformat(day).month
+    )
+    if not values or len(values) != expected or sum(values.values()) != total:
+        raise ValueError("incomplete or inconsistent maker series")
+    values.pop(day[:7], None)
+    return {
+        "maker": maker,
+        "observed": day,
+        "values": values,
+        "sources": registration_urls(maker, year),
+        "sha256": [hashlib.sha256(raw).hexdigest() for raw in (chart, table)],
+        "scope": "VAHAN active registrations, completed months; subject to revision. Not wholesale sales.",
+    }
+
+
+def transmission_orders(raw, day, petitioner):
+    page = raw.decode("utf-8-sig")
+    if "Date of posting Order on website" not in page:
+        raise ValueError("unknown CERC index")
+    records = []
+    skipped = 0
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.IGNORECASE | re.DOTALL):
+        fields = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.IGNORECASE | re.DOTALL)
+        cells = [
+            " ".join(html.unescape(re.sub("<[^>]+>", " ", v)).split()) for v in fields
+        ]
+        if (
+            len(cells) != 6
+            or cells[-1] != "Transmission"
+            or not cells[2].endswith(petitioner)
+        ):
+            continue
+        try:
+            names = re.findall(
+                r"<strong\b[^>]*>(.*?)</strong>", fields[2], re.IGNORECASE | re.DOTALL
+            )
+            if [" ".join(html.unescape(n).split()) for n in names] != [petitioner]:
+                raise ValueError("ambiguous participant")
+            ordered, posted = [
+                datetime.strptime(d, "%d.%m.%Y").date() for d in cells[3:5]
+            ]
+            (path,) = re.findall(
+                r'href="(\d{4}/orders/[\w. -]+\.pdf)"', row, re.IGNORECASE
+            )
+            if ordered > posted or not re.fullmatch(r"\d+/TT/\d{4}", cells[1]):
+                raise ValueError("ambiguous petition")
+        except ValueError:
+            skipped += 1
+            continue
+        if 0 <= (date.fromisoformat(day) - posted).days <= 90:
+            records.append(
+                {
+                    "petition": cells[1],
+                    "posted": str(posted),
+                    "order_date": str(ordered),
+                    "subject": cells[2],
+                    "url": "https://www.cercind.gov.in/" + path.replace(" ", "%20"),
+                }
+            )
+    if not records:
+        raise ValueError("no dated matching CERC orders")
+    return {
+        "source": CERC,
+        "observed": day,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "scope": "Transmission petition titles, not findings or portfolio-wide tariff approvals.",
+        "records": sorted(records, key=lambda r: r["posted"], reverse=True),
+        "unparsed": skipped,
+    }
+
+
+def match_recalls(feed, members):
+    """Match only legal names of dated constituents, not related subsidiaries."""
+
+    def key(name):
+        return re.sub(
+            r"\bltd$", "limited", " ".join(re.findall(r"[a-z0-9]+", name.lower()))
+        )
+
+    issuers = {
+        key(r["Company Name"]): r["Symbol"] for r in members if r["Series"] == "EQ"
+    }
+    if (
+        not issuers
+        or len(issuers) != len(members)
+        or len(set(issuers.values())) != len(members)
+    ):
+        raise ValueError("ambiguous constituent list")
+    matches = [
+        r | {"symbol": issuers[key(r["firm"])]}
+        for r in feed["records"]
+        if key(r["firm"]) in issuers
+    ]
+    return {
+        "matched": matches,
+        "unmatched": len(feed["records"]) - len(matches),
+        "truncated": feed["total"] != len(feed["records"]),
+        "scope": "Exact legal name only. No subsidiary, US distributor or plant-level clearance.",
     }
 
 

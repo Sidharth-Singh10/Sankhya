@@ -251,7 +251,12 @@ def valuation(records, when, close, actions):
         "adjustments": adjustments,
         "periods": [r["period"] for r in rows],
         "filings": [
-            {k: r[k] for k in ("published", "url", "sha256") if k in r} for r in rows
+            {
+                k: r[k]
+                for k in ("published", "url", "sha256", "xml_url", "xml_sha256")
+                if k in r
+            }
+            for r in rows
         ],
     }
     if (

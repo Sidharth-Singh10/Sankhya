@@ -143,6 +143,29 @@ def verify(row):
     return d
 
 
+def handoff(row, runs):
+    """Reconcile a live notification intent to one job output and its delivery receipt."""
+    verify(row)
+    if row["mode"] != "live" or not row["notify"]:
+        raise ValueError("not a live notification")
+    marker = "Review ID: " + row["id"][:24]
+    matches = [r for r in runs if marker in r["markers"]]
+    if len(matches) != 1:
+        return "unverified"
+    run = matches[0]
+    if (
+        run["markers"].count(marker) != 1
+        or run["status"] != "completed"
+        or run["failure_notice"]
+    ):
+        return "unverified"
+    if run["outcome"] == run["receipt"] == "delivered":
+        return "delivered"
+    if run["outcome"] == run["receipt"] == "failed":
+        return "failed"
+    return "unverified"
+
+
 def outcome(prices, series, dates, breaks):
     """Raw exchange price returns, no execution assumption or dividend income."""
     if any(d in breaks for d in dates[1:]):

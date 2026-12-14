@@ -55,9 +55,10 @@ verified XML; automatic collection and comprehensive news remain open.
       comparison periods, definitions and minimum coverage. Report excluded peers.
 - [x] Match dated EPS estimates by fiscal end, provider and currency, keeping
       analyst counts and rolling estimates separate.
-- [ ] Establish reliable coverage of full-text financial news and earnings-call
-      transcripts across issuers. Separate reported results
-      and confirmed events from forecasts and headlines.
+- [x] Screen full call transcripts, including issuer PDFs linked from exchange
+      notices. Retain the source hashes and page references for commentary.
+- [ ] Establish sustained full-text financial news and transcript coverage
+      across issuers. Track missing, inaccessible and headline-only sources.
 
 **Acceptance:** trace figures back to a dated filing, reproduce a historical
 multiple without future information, and show why conflicting or incomplete
@@ -108,7 +109,9 @@ and deduplication. No unverified confirmation or automated order is allowed.
       share ratios at historical observation dates and withhold ambiguous cases.
 - [x] Archive dated bulk/block CSV exports and compare separately acquired
       ownership XML by issuer, scrip code, publication cutoff and quarter.
-- [ ] Obtain independent BSE ownership coverage and resolve
+- [x] Verify reviewed demerger documents and four continuing-operations
+      quarters before restoring a comparable earnings basis.
+- [ ] Obtain independent BSE ownership coverage and resolve remaining
       complex corporate actions with verified entitlement and allocation records.
 
 ## Phase 5 — Sector providers
@@ -121,7 +124,10 @@ and deduplication. No unverified confirmation or automated order is allowed.
       including the current pharma index basket. See [data contracts](india-data.md#sector-research).
 - [x] Parse PPAC nomination production and Indian basket prices, and screen
       openFDA enforcement records by report date and recalling-firm country.
-- [ ] Extend independent coverage: VAHAN/SIAM, current CERC data, FDA issuer mapping, domestic
+- [x] Reconcile VAHAN monthly registrations to maker totals, screen CERC
+      transmission orders by posting date, compare exact FDA legal names
+      with dated constituents and separate AMFI flow categories.
+- [ ] Extend independent coverage: SIAM, FDA subsidiary mapping, domestic
       commodity prices, ETF creations/redemptions and the outstanding metrics
       in the target table below. Audit coverage before promoting any signal.
 
@@ -135,6 +141,7 @@ and deduplication. No unverified confirmation or automated order is allowed.
 - [x] Report Nifty breadth, India VIX and sector rotation over 5, 20 and
       60 sessions. Retain the source dates and record missing inputs.
 - [x] Archive RBI Handbook table 40 changes separately from daily rates.
+- [x] Compare shared dates across the 2021–2026 Handbook releases.
 - [ ] Extend the short RBI history with long-run DBIE series and verify
       point-in-time revisions before using it in historical simulations.
 
@@ -148,6 +155,8 @@ and deduplication. No unverified confirmation or automated order is allowed.
 - [x] Compare the [combined context](india-data.md#market-and-portfolio-context)
       against the archived baseline. Reconcile exceptional sessions with
       exchange files when omitted from vendor histories.
+- [x] Exercise closed sessions, missing closes, stale snapshots and recovery
+      in isolation. Record missing observations separately from silent checks.
 - [ ] Verify live feed continuity across market holidays and session expiry.
 
 ## Phase 8 — Performance evaluation
@@ -157,6 +166,7 @@ and deduplication. No unverified confirmation or automated order is allowed.
 - [x] Measure forward price returns, adverse excursions, drawdowns and
       benchmark excess by sector, strategy version, event and horizon. Report
       unconfirmed rises and negative outcomes as [diagnostics](india-data.md#signal-evaluation).
+- [x] Match live review IDs to unique scheduler outputs and delivery records.
 - [ ] Accumulate mature live cohorts. Validate observations against delivery
       records before reporting notification reliability. Do not infer strategy
       effectiveness from simulations or missing historical alerts.
@@ -180,6 +190,8 @@ empirical validation have separate milestones.
       five-year forecast error and interval coverage.
 - [x] Reconstruct longer valuation histories and overlapping five-year gross
       outcomes where the original closes and cash entitlements are available.
+- [x] Extend bank P/B histories and compare paired monthly errors against
+      same-date peers and unchanged prices. Keep retrospective results separate.
 - [ ] Reconcile outstanding share-basis changes,
       validate sector assumptions and measure out-of-sample calibration
       before considering any change to live alerts.

@@ -243,17 +243,38 @@ def recoverable(stock, new_reason, fresh):
     )
 
 
+VOLUME_MISMATCH = "volume mismatch"
+
+
 def verify_staged(saved, official):
-    if not official or not official.get("volume"):
-        return "missing official volume"
+    """Only a volume-only discrepancy permits fresh research; never reuse that answer."""
     if (
-        saved.get("day") != official["date"]
-        or saved.get("volume") != official["volume"]
+        not official
+        or type(official.get("volume")) is not int
+        or official["volume"] <= 0
     ):
-        return "unverified or conflicting session volume"
-    if saved.get("close") != official["close"]:
+        return "missing official volume"
+    if not saved.get("day") or saved["day"] != official.get("date"):
+        return "session mismatch"
+    close = official.get("close")
+    if (
+        not isinstance(close, (int, float))
+        or not math.isfinite(close)
+        or close <= 0
+        or saved.get("close") != close
+    ):
         return "close mismatch"
+    if type(saved.get("volume")) is not int or saved["volume"] <= 0:
+        return "missing staged volume"
+    if saved["volume"] != official["volume"]:
+        return VOLUME_MISMATCH
     return None
+
+
+def verify_answer_volume(proposal, official_volume):
+    """Reject missing, rounded, string or provisional quantities in official reviews."""
+    quantity = proposal.get("session_volume")
+    return type(quantity) is int and quantity > 0 and quantity == official_volume
 
 
 MATERIAL = re.compile(

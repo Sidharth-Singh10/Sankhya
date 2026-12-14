@@ -76,9 +76,11 @@ events. Special sessions outside the usual trading week still require review.
 - [ ] Separate **zone reached**, **confirmation pending**, **confirmed** and
       **invalidated**. An intraday touch never confirms a daily or weekly rule.
       Use the NSE trading calendar for holidays and shortened weeks.
-- [x] Retry missing official closes with a bounded schedule. Reconcile price
-      and volume before applying proposals. On stale, conflicting or missing data,
-      retain prior levels and report exactly what remains unverified.
+- [x] Retry missing official closes with a bounded schedule. When only traded
+      volume differs, discard the provisional recommendation and rerun research
+      with the NSE EQ Bhavcopy quantity. Require an exact share count in the new
+      answer. Keep prior levels on a price, date or portfolio mismatch, missing
+      evidence or failed validation. Archive both reviews.
 - [x] Distinguish missing evidence from adverse events and invalidations.
       Reassess evidence-only pauses when fresh data arrives. Never automatically
       clear a material thesis break, manual pause or invalidation.

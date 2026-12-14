@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from .financials import IST, asof, parse, reconcile, valuation
 from .monitor import (
+    VOLUME_MISMATCH,
     Event,
     Rule,
     disclosure_events,
@@ -11,6 +12,7 @@ from .monitor import (
     recoverable,
     should_notify,
     step,
+    verify_answer_volume,
     verify_staged,
 )
 
@@ -258,3 +260,24 @@ class Replay(unittest.TestCase):
             {**row, "volume": 499},
         ]:
             self.assertTrue(verify_staged(row, official))
+
+    def test_only_volume_disagreement_permits_new_research(self):
+        saved = {"day": "2026-12-14", "close": 103.17, "volume": 24228804}
+        official = {"date": "2026-12-14", "close": 103.17, "volume": 24240779}
+        self.assertEqual(verify_staged(saved, official), VOLUME_MISMATCH)
+        for change in (
+            {"date": "2026-12-11"},
+            {"close": 103.16},
+            {"volume": 0},
+            {"volume": None},
+        ):
+            problem = verify_staged(saved, {**official, **change})
+            self.assertTrue(problem)
+            self.assertNotEqual(problem, VOLUME_MISMATCH)
+        for quantity in (None, 24228804, "24240779", 24240779.0):
+            self.assertFalse(
+                verify_answer_volume({"session_volume": quantity}, official["volume"])
+            )
+        self.assertTrue(
+            verify_answer_volume({"session_volume": 24240779}, official["volume"])
+        )

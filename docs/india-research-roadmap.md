@@ -115,6 +115,8 @@ and deduplication. No unverified confirmation or automated order is allowed.
       ownership XML by issuer, scrip code, publication cutoff and quarter.
 - [x] Verify reviewed demerger documents and four continuing-operations
       quarters before restoring a comparable earnings basis.
+- [x] Reconcile listing-event share counts and cross-check empty action
+      feeds against the NSE market exports. Keep issuance review separate.
 - [ ] Obtain independent BSE ownership coverage and resolve remaining
       complex corporate actions with verified entitlement and allocation records.
 
@@ -198,6 +200,8 @@ empirical validation have separate milestones.
       outcomes where the original closes and cash entitlements are available.
 - [x] Extend bank P/B histories and compare paired monthly errors against
       same-date peers and unchanged prices. Keep retrospective results separate.
+- [x] Compare 1-, 3-, 6- and 12-month errors with per-issuer non-overlapping
+      samples and explicit counts of issuers and starting dates.
 - [ ] Reconcile outstanding share-basis changes,
       validate sector assumptions and measure out-of-sample calibration
       before considering any change to live alerts.

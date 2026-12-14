@@ -5,7 +5,7 @@ from statistics import median
 
 from . import qarp as q
 
-VERSION = "peer-review-1"
+VERSION = "peer-review-2"
 
 
 def metrics(report, day, bank):
@@ -192,17 +192,19 @@ def bridge(price, model, bank, peer_multiple=None):
     return out
 
 
-def compare_monthly(history, peers):
+def compare_monthly(history, peers, *, horizon=1, breaks=()):
     """Paired short-horizon diagnostic. Never use current peer multiples in past months."""
     outcomes = []
     obs = {r["day"]: r for r in history}
-    for row in q.replay(history):
+    for row in q.replay(history, breaks, horizon):
         start, end = row["start"], row["end"]
-        values = [
-            p[start]["multiple"]
-            for p in peers.values()
-            if start in p and p[start]["periods"] == obs[start]["periods"]
-        ]
+        values = {
+            symbol: p[start]["multiple"]
+            for symbol, p in peers.items()
+            if start in p
+            and p[start]["periods"] == obs[start]["periods"]
+            and q.positive(p[start]["multiple"])
+        }
         if len(values) < 3:
             continue
         realised = obs[end]["close"]
@@ -211,9 +213,54 @@ def compare_monthly(history, peers):
                 "start": start,
                 "end": end,
                 "peer_count": len(values),
+                "peer_symbols": sorted(values),
+                "horizon_months": horizon,
                 "own_history": row["error"],
-                "same_day_peers": median(values) * obs[start]["basis"] / realised - 1,
+                "same_day_peers": median(values.values())
+                * obs[start]["basis"]
+                / realised
+                - 1,
                 "unchanged_price": obs[start]["close"] / realised - 1,
             }
         )
     return outcomes
+
+
+def paired_errors(by_issuer):
+    """Keep the earliest non-overlapping windows per issuer as a separate diagnostic."""
+    methods = ("own_history", "same_day_peers", "unchanged_price")
+    all_rows = []
+    disjoint = []
+    for observations in by_issuer.values():
+        last_end = None
+        seen = set()
+        for row in sorted(observations, key=lambda item: item["start"]):
+            if (
+                row["start"] >= row["end"]
+                or row["start"] in seen
+                or not all(q.number(row[method]) for method in methods)
+            ):
+                raise ValueError("invalid window")
+            seen.add(row["start"])
+            all_rows.append(row)
+            if not last_end or row["start"] >= last_end:
+                disjoint.append(row)
+                last_end = row["end"]
+    if len({r["horizon_months"] for r in all_rows}) > 1:
+        raise ValueError("mixed forecast horizons")
+
+    def summary(rows):
+        return {
+            "count": len(rows),
+            "median_absolute_error": {
+                method: median(abs(row[method]) for row in rows) if rows else None
+                for method in methods
+            },
+        }
+
+    return {
+        **summary(all_rows),
+        "non_overlapping_by_issuer": summary(disjoint),
+        "issuers": sum(bool(rows) for rows in by_issuer.values()),
+        "distinct_starts": len({row["start"] for row in all_rows}),
+    }

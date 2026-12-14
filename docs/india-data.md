@@ -43,6 +43,21 @@ optional `revisionDate`, `pr_and_prgrp`, `xbrl` (BSE URL) and `sha256`.
 The XML must independently identify the issuer, quarter and BSE scrip code.
 An empty comparison means unknown coverage.
 
+`india.listings.listing` checks the current NSE equity master for a unique
+symbol/ISIN pair and fully paid face value. `listing_pattern` matches the
+listing date, report date and broadcast cutoff independently. It requires
+listing-day contexts, consistent NSE-symbol or BSE-scrip identifiers, and
+promoter plus public shares equal to total shares. The explicit total fixes
+the percentage scale (1 or 100). Keep these baselines out of quarterly
+ownership changes and pledge snapshots.
+
+For an empty issuer action response, `action_screen` takes a map of calendar
+year to raw `(JSON, CSV)` bytes from `action_urls`. It compares the market
+exports including duplicate counts and checks date coverage before screening
+by symbol and ISIN. Both exports come from NSE. A zero-match screen cannot
+rule out issuance, pre-listing changes or omissions from both formats. It does
+not authorise a historical valuation or substitute for four comparable quarters.
+
 For corporate announcements, `ownership.announcement_identity` binds a
 BSE attachment to the scrip code, symbol, ISIN and period in an already
 verified ownership XML available when the announcement was posted.

@@ -126,6 +126,15 @@ each using only information at the starting close. The peer universe
 is selected retrospectively; selection bias and short histories preclude
 using this diagnostic to set five-year multiples.
 
+The shadow report uses 1-, 3-, 6- and 12-month horizons. Each start
+requires three peers on the same exchange date with the same reporting
+periods. Exclude windows with missing months or share-basis breaks.
+`paired_errors` reports median absolute price errors for each method
+on the same windows, distinct starting dates and issuer counts. A second
+summary keeps the earliest available window per issuer and then the next
+starting at or after its end. These windows can still share market shocks.
+An empty sample has no estimated error.
+
 ### Outcome tracking
 
 `replay` predicts a future monthly close using the starting basis and

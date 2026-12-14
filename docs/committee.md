@@ -1,0 +1,84 @@
+# Paired research review
+
+This opt-in experiment adapts the debate in [Xiao et al.](https://arxiv.org/abs/2412.20138)
+and the [legacy TradingAgents graph](https://github.com/TauricResearch/TradingAgents/blob/9fa1196fffbcfd9de5146d2dd2869df84ab99838/tradingagents/graph/setup.py)
+to a five-year investment horizon. It uses fresh v1 CLI sessions instead of
+importing a second agent runtime. It does not reproduce the paper's trading
+experiment or establish performance in Indian markets.
+
+## What runs
+
+1. A single-pass control and six specialists independently see one frozen
+   packet: fundamentals, valuation, industry, governance and disclosures,
+   macro, and technical timing. The control is never passed to the committee.
+2. Bull and bear independently read the six reports. Each then sees both
+   openings, answers the other side and identifies a falsifier.
+3. A research manager adjudicates the conflict. A thesis writer translates
+   it into a testable investment case, replacing the legacy trading proposal.
+4. Opportunity, downside and neutral reviewers independently challenge this
+   proposal. A chair reads the complete debate and resolves disagreement.
+
+Each role is a separate invocation of the same model, not an independent
+data source or a different model. Up to four run concurrently, within one
+30-minute wall-clock budget per instrument. No explicit token cap is added.
+Invalid structured responses get one correction attempt. A failed stage
+cannot produce a completed review. Tool use, extra agents or unexpected
+models invalidate a session. Roles use a temporary configuration directory
+without previous investment memories. The prompt requires no tools; checking
+the event log is a detection measure, not a sandbox.
+
+## Inputs and run
+
+Build the v1 CLI as in the README. Use Python 3.11+ and a local CLI configuration
+with sync off, the OpenCode HTTPS endpoint and a matching stored model key.
+`--run` sends the packet, including any portfolio data in it, to that endpoint
+using `openai-compatible/deepseek-v4.1-flash`. Keep inputs and transcripts private.
+
+`india.committee_archive.freeze(report_bytes, evidence_bytes, exchange_bytes,
+symbol, day)` takes the original QARP equity report, its exact referenced
+evidence bytes and the NSE full security CSV. The caller selects the files.
+The adapter checks the evidence digest, symbol, date, close, traded quantity,
+portfolio snapshot and scope. It includes reviewed disclosures, filing,
+sector, ownership, macro, actual exposure, limitations and available five-year
+cash flows. It omits the prior rating. A missing journal cannot prove
+confirmation, so archive timing defaults to `unknown`. Do not substitute
+this EQ adapter for ETFs, BSE-only listings or other series.
+
+Write the returned dict using `json.dumps` outside the checkout. See
+`india/test_committee.py` for a synthetic packet.
+
+```sh
+python3 -m india.committee /private/packet.json
+python3 -m india.committee /private/packet.json --run
+```
+
+The first command validates and prints the packet fingerprint. The second
+writes an isolated run under `~/.local/share/sankhya/committee/`. Call
+`india.committee.audit(run_directory)` with a `Path` to recheck the session
+identities and accepted report lineage. Inspect failed attempts separately
+when calculating costs. Hashes provide consistency, not a signature.
+
+## Interpretation and evaluation
+
+The control is a matched single-pass prompt, not the full scheduled workflow.
+Historical scheduled outcomes are contextual comparisons only. Archive prices
+and timestamps are historical; model knowledge is not rolled back. Prior
+scenarios are assumptions shared by both arms. Python recomputes discounted
+terminal value and five cash distributions; it cannot validate an assumed
+growth rate or guarantee every claim follows from a cited key.
+
+`complete.json` preserves the two raw assessments. Use `baseline_discovery`
+and `chair_discovery` for comparisons: missing filing, scenarios, disclosures,
+or a stale filing force insufficient evidence. A blocked security may still
+warrant research. Neither output authorizes an addition. Timing is supplied
+separately. An unowned security must return `not_held`. There is no live
+ownership transition, exit decision, notification, scheduling or order path.
+
+Before any promotion, manually compare blinded outputs for correct citations,
+omitted material evidence, numeric errors, treatment of opposing evidence,
+repeatability and cost. Include strong, adverse and incomplete cases, with
+both in-band and out-of-band observations. Record exclusions and retries.
+Do not tune against the number of positive labels. Use point-in-time forward
+benchmark-relative returns and drawdowns as they mature; a short pilot cannot
+establish a five-year advantage. Keep the existing workflow as the reference
+until evidence justifies a separate promotion decision.

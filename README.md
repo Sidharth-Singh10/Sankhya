@@ -37,6 +37,13 @@ five-year bear, base and bull scenarios. It scores business quality separately
 from price and shows how a change in the exit multiple affects returns.
 Its alert previews are recorded privately for evaluation.
 
+### Structured investment review (experimental)
+
+The [shadow committee](docs/committee.md) tests whether independent specialist
+reports, opposing arguments, rebuttals and three risk perspectives improve
+research over a single answer on the same archived evidence. It uses the
+v1 research engine and keeps discovery, valuation, ownership and timing separate.
+
 ## Architecture
 
 The research CLI works on its own. The diagram shows how the optional

@@ -94,6 +94,45 @@ historical membership or a regulator's independent finding. If a fund file
 only gives an observation date, use first collection as the earliest known
 availability; never backdate it in a replay.
 
+## Market and portfolio context
+
+`india.macro` parses supplied public documents. The companion deployment
+collects one snapshot per run, archives inputs privately and supplies each
+worker with the common market data and its instrument's risk diagnostics.
+Use timezone-aware IST timestamps. For backtests, require the actual archive
+time as well as the publication cutoff; current web pages are not vintage data.
+
+| Source                | Interpretation                                                                                                                                                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MoSPI latest releases | All-India CPI YoY, base year, prior and food YoY where verified. Wait for both PDF embargo and listing creation. Reject periods older than 62 days.                                                                                                        |
+| RBI and MPC           | Current snapshot, dated resolutions, separately dated FX and security-specific yields. Reject stale pages and observations; the named bonds are not constant maturities.                                                                                   |
+| RBI NSDP              | Five weekly repo and FBIL 10-year par yield observations. Validate seven-day spacing and omit the year-ago comparator. Release age limit: 14 days.                                                                                                         |
+| NSE and NSDL          | Provisional NSE cash-market FII/FPI and DII net amounts require the requested trading date. Parse the NSDL equity table from Firecrawl markdown for the reporting date. Custodian reports can cover earlier trades. Never add these series together.       |
+| NSE index files       | Session-dated price indices, 5/20/60-session return differences in percentage points, India VIX and separate government bond index returns. An index return is not a change in yield. Snapshot breadth requires complete advance/decline/unchanged counts. |
+
+`india.risk.analyse(snapshot, universe, closes, prices, indices, sessions)`
+accepts a private `snapshot` with `as_of` and `holdings` keyed by symbol
+(`quantity`, `average`, `sector`). Map every monitored symbol in `universe`
+to a `(sector, benchmark)` pair; use `None` for an unavailable benchmark.
+`closes` maps symbols to verified exchange prices. `prices` and `indices`
+map identifiers to ISO-date/value pairs. Supply ordered exchange sessions,
+including the initial close needed for the first return.
+
+- Use quantities and latest verified closes for observed portfolio shares.
+  Cost is used for unrealised P&L. Watchlist names have no assumed allocation.
+  Effective position count is the reciprocal of the sum of squared shares.
+- Return windows use aligned adjusted instrument prices versus NSE price
+  indices. This comparison can include dividend effects. Missing observations
+  suppress that window; a missing holding never redistributes its exposure.
+- The basket holds today's exposures constant across daily returns. It is
+  a historical risk estimate, not the account's realised return. Volatility
+  uses 252 sessions a year. Beta is covariance divided by benchmark variance.
+  Each variance contribution is observed share times covariance with the
+  basket divided by basket variance. Contributions can be negative.
+- A hypothetical 5% Nifty decline uses estimated basket beta. A separate
+  10% sector decline holds other sectors flat. Do not combine the scenarios.
+  Qualitative shared drivers flag possible overlap, not directional forecasts.
+
 ## Confirmation and recovery
 
 `reviewed_rule` parses explicit predicates. `binding_key` binds a reviewed

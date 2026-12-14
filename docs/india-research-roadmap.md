@@ -1,6 +1,6 @@
 # Indian equity and ETF research roadmap
 
-Planning baseline: 14 December 2026. **Phase 5 is in progress.**
+Planning baseline: 14 December 2026. **Phases 6–7 are in portfolio replay.**
 
 TradingAgents researches and proposes levels. Deterministic code verifies the
 evidence, evaluates conditions and sends review alerts. The user decides sector
@@ -119,15 +119,30 @@ and deduplication. No unverified confirmation or automated order is allowed.
       commodity prices, ETF creations/redemptions and the outstanding metrics
       in the target table below. Audit coverage before promoting any signal.
 
+## Phase 6 — Macro and market conditions
+
+- [x] Parse MoSPI CPI and food inflation with publication and embargo checks,
+      MPC decisions, RBI policy rates, exchange rates and government yields.
+      Weekly history uses the RBI National Summary Data Page.
+- [x] Separate provisional NSE cash activity from NSDL custodian reporting.
+      Check session dates, reporting scope, signs and arithmetic.
+- [x] Report Nifty breadth, India VIX and sector rotation over 5, 20 and
+      60 sessions. Retain the source dates and record missing inputs.
+- [ ] Extend the short RBI history with long-run DBIE series and verify
+      point-in-time revisions before using it in historical simulations.
+
+## Phase 7 — Portfolio risk
+
+- [x] Measure current exposures from actual quantities, average costs and NSE
+      closes. Report concentration, 20/60-session correlations, Nifty 50 beta,
+      volatility, drawdowns, relative performance and variance contributions.
+- [x] Compare watchlist names with existing holdings and shared economic
+      drivers. Run separate market and sector shocks without suggesting sizes.
+- [ ] Audit the [combined context](india-data.md#market-and-portfolio-context)
+      against the archived baseline and verify live feed continuity.
+
 ## Remaining phases
 
-- [ ] **6 — Macro and market conditions.** Add MoSPI CPI, RBI DBIE policy-rate
-      and bond-yield history, NSE/NSDL institutional flows, market breadth,
-      sector rotation and relative strength. Flag stale macro releases.
-- [ ] **7 — Portfolio risk.** Standardise rolling correlations, Nifty 50 beta,
-      sector-relative performance, drawdowns, stress scenarios, risk contributions
-      and overlapping economic exposures. Assess diversification from a prospective
-      addition without suggesting position sizes.
 - [ ] **8 — Performance evaluation.** Replay historical alerts using
       point-in-time evidence. Separate touches from confirmed opportunities.
       Measure forward returns, drawdowns, missed signals, false positives and

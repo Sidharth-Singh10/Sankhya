@@ -135,7 +135,9 @@ actions and conversion of remaining manual confirmations are still open.
 Sector research now combines page-level operating evidence with banking
 ratios, TRAI subscriptions, World Bank commodity prices and issuer ETF data.
 See the [sector input contracts](docs/india-data.md#sector-research).
-Later work covers Indian macro data, portfolio risk and historical evaluation. The
+The companion research run also uses [Indian macro and risk analytics](docs/india-data.md#market-and-portfolio-context)
+to compare a holding or watchlist name with current exposures, market
+conditions and sector benchmarks. Historical alert evaluation is next. The
 [research roadmap](docs/india-research-roadmap.md) tracks milestones, candidate
 sources and acceptance checks for the CLI and companion deployment.
 

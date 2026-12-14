@@ -39,10 +39,10 @@ Its alert previews are recorded privately for evaluation.
 
 ### Structured investment review (experimental)
 
-The [shadow committee](docs/committee.md) tests whether independent specialist
-reports, opposing arguments, rebuttals and three risk perspectives improve
-research over a single answer on the same archived evidence. It uses the
-v1 research engine and keeps discovery, valuation, ownership and timing separate.
+The [shadow research workflow](docs/committee.md) runs TradingAgents' built-in
+equity, macro, quant and risk specialists on verified Indian archives. Material
+risks, conflicts or potential opportunities trigger a separate challenge.
+The full debate remains available as a benchmark.
 
 ## Architecture
 

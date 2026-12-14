@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from . import committee as c
+from . import native
 from .committee_archive import freeze
 
 
@@ -71,6 +72,97 @@ class CommitteeTests(unittest.TestCase):
             "models": ["deepseek-v4.1-flash"],
             "usage": {},
         }
+
+    def native_ask(self, request, left):
+        answer, trace = self.ask(request["brief"], left)
+        agent = request["agent"]
+        run = "main" if agent == "main" else f"archive.{agent}.1"
+        if agent != "main" and trace["session"] != "challenge":
+            self.assertFalse(request["data"]["prior"])
+        return c.encode(json.loads(answer) | {"signal": "routine"}), trace | {
+            "agent": agent,
+            "run": run,
+        }
+
+    def test_native_routine_and_gaps(self):
+        self.add("limitations", {})
+        self.packet.update(version=2, blocked=False)
+        del self.packet["sources"]["scenarios"]
+        result = native.review(self.packet, self.native_ask, self.run_dir)
+        self.assertEqual(
+            set(result["traces"]), {"equity", "macro", "quant", "risk", "chair"}
+        )
+        self.assertEqual(native.audit(self.run_dir)["discovery"], "insufficient")
+        path = self.run_dir / "risk.json"
+        path.write_text(path.read_text().replace("routine", "structural"))
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            native.audit(self.run_dir)
+
+    def test_native_restriction_requires_challenge(self):
+        self.add("limitations", {})
+        self.packet.update(version=2)
+        del self.packet["sources"]["scenarios"]
+        result = native.review(self.packet, self.native_ask, self.run_dir)
+        self.assertEqual(result["triggers"], ["existing restriction"])
+        self.assertTrue(native.audit(self.run_dir)["blocked"])
+        self.assertIn("challenge", result["traces"])
+        self.assertEqual(result["chair"]["ownership"], "not_held")
+        self.assertEqual(result["timing"], "outside")
+
+    def test_native_rejects_bad_returns_before_dispatch(self):
+        self.packet.update(version=2)
+        for case in c.qarp.CASES:
+            row = self.packet["sources"]["scenarios"]["data"][case]
+            row.update(
+                wealth=row["terminal_price"],
+                total_return=row["terminal_price"] / 100 - 1,
+                cagr=1,
+            )
+        with self.assertRaisesRegex(ValueError, "return mismatch"):
+            native.review(self.packet, self.native_ask, self.run_dir)
+        self.assertFalse(self.run_dir.exists())
+
+    def test_native_trailing_filing_chain(self):
+        self.packet.update(version=2)
+        del self.packet["sources"]["scenarios"]
+        refs = [
+            {
+                "published": day + "T18:00:00+05:30",
+                "url": f"https://example.org/{day}",
+                "sha256": c.digest(day),
+            }
+            for day in ("2026-11-02", "2026-08-03", "2026-05-04", "2026-02-02")
+        ]
+        self.packet["sources"]["filing"]["data"].update(refs[0], metrics={"eps": 2})
+        trailing = {
+            "scope": "Consolidated",
+            "as_of": self.day + "T15:30:00+05:30",
+            "periods": ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"],
+            "filings": refs,
+            "four_quarter_diluted_eps": 8,
+            "pe": 12.5,
+        }
+        self.add("trailing", trailing)
+        native.check(self.packet)
+        for key, bad in (
+            ("pe", 13),
+            ("scope", "Standalone"),
+            ("filings", [refs[0]] * 4),
+        ):
+            self.add("trailing", trailing | {key: bad})
+            with self.assertRaisesRegex(ValueError, "trailing"):
+                native.check(self.packet)
+
+    def test_native_escalates_without_a_preexisting_block(self):
+        self.packet["blocked"] = False
+        self.add("limitations", {})
+        self.assertEqual(native.triggers(self.packet, {}), ["potential value"])
+        del self.packet["sources"]["scenarios"]
+        self.add("limitations", {"discrepancies": [{"metric": "debt"}]})
+        self.assertEqual(
+            native.triggers(self.packet, {"risk": {"signal": "structural"}}),
+            ["financial discrepancy", "structural"],
+        )
 
     def test_isolation_and_cross_examination(self):
         result = c.review(self.packet, self.ask, self.run_dir)

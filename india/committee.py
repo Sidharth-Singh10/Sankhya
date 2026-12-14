@@ -100,7 +100,7 @@ def validate(packet):
     encode(packet)
 
 
-def prompt(role, task, packet, prior):
+def brief(role, task, packet):
     schema = {
         "role": role,
         "symbol": packet["symbol"],
@@ -125,6 +125,12 @@ def prompt(role, task, packet, prior):
         "Return ONE JSON object only, no fences. Use exact source keys from packet.sources, "
         "not report names. Keep each text under 400 characters. Schema: "
         + encode(schema)
+    )
+
+
+def prompt(role, task, packet, prior):
+    return (
+        brief(role, task, packet)
         + "\nPacket: "
         + encode(packet)
         + "\nPrior reports: "
@@ -253,20 +259,7 @@ def review(packet, ask, directory, seconds=1800):
         )
     if time.monotonic() - start > seconds:
         raise TimeoutError("instrument deadline")
-    gaps = [
-        k
-        for k in ("filing", "scenarios", "disclosures")
-        if not packet["sources"].get(k, {}).get("data")
-    ]
-    if (
-        "filing" not in gaps
-        and (
-            date.fromisoformat(packet["day"])
-            - date.fromisoformat(packet["sources"]["filing"]["date"])
-        ).days
-        > 150
-    ):
-        gaps.append("stale filing")
+    gaps = evidence_gaps(packet)
     result = {
         "mode": "shadow",
         "packet": fingerprint,
@@ -287,7 +280,25 @@ def review(packet, ask, directory, seconds=1800):
     return result
 
 
-def cli(project, config):
+def evidence_gaps(packet):
+    gaps = [
+        k
+        for k in ("filing", "scenarios", "disclosures")
+        if not packet["sources"].get(k, {}).get("data")
+    ]
+    if (
+        "filing" not in gaps
+        and (
+            date.fromisoformat(packet["day"])
+            - date.fromisoformat(packet["sources"]["filing"]["date"])
+        ).days
+        > 150
+    ):
+        gaps.append("stale filing")
+    return gaps
+
+
+def cli(project, config, *, native=False):
     """One fresh v1 runtime per role; reject tools and unexpected model routes."""
     settings = json.loads((config / "config.json").read_bytes())
     provider = settings["providers"]["openai-compatible"]
@@ -317,7 +328,9 @@ def cli(project, config):
                 TRADINGAGENTS_MODEL_API_KEY=credentials["model"],
             )
             proc = subprocess.run(
-                [
+                ["node", "dist/cli/india-review.js"]
+                if native
+                else [
                     "node",
                     "dist/cli/main.js",
                     "--json",
@@ -329,6 +342,7 @@ def cli(project, config):
                     question,
                 ],
                 cwd=project,
+                input=encode(question) if native else None,
                 check=False,
                 env=env,
                 timeout=remaining,
@@ -337,6 +351,9 @@ def cli(project, config):
             )
             if proc.returncode:
                 raise RuntimeError(f"research CLI failed (exit {proc.returncode})")
+            if native:
+                result = json.loads(proc.stdout)
+                return result["answer"], result["trace"]
             events = [json.loads(line) for line in proc.stdout.splitlines()]
             models = [
                 item["event"]["model"]

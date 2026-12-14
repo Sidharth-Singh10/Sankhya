@@ -1,4 +1,34 @@
-# Paired research review
+# Native specialist research (shadow)
+
+The default shadow pilot uses `india.native`. After `npm run build`, verify
+the three private archives locally, then add `--run` to request research:
+
+```sh
+python3 -m india.native "$SYMBOL" "$DAY" "$REPORT" "$EVIDENCE" "$BHAV"
+python3 -m india.native "$SYMBOL" "$DAY" "$REPORT" "$EVIDENCE" "$BHAV" --run
+```
+
+Sankhya selects and verifies the Indian evidence before delegation. Each
+v1.0.3 `run_agent` invocation gets the complete packet from an in-memory
+evidence store. Four isolated sessions use the built-in Equity Research,
+Macro Strategy, Quant Research and Risk Analysis definitions in parallel.
+The orchestrator fixes the roster; no model chooses which specialists to
+skip. For historical replay the live data and compute tools are unavailable.
+The built-in main prompt synthesizes their reports in a fresh session.
+
+A restriction, structured financial discrepancy, base present value at or
+above the close, or a specialist flag for potential value, conflict or
+structural risk adds one fresh risk challenge before synthesis. Five or six
+sessions share a 30-minute instrument deadline. A flag is a request to
+investigate, not a change to an ownership state. Missing evidence overrides
+discovery; restrictions and timing come only from the verified packet.
+`india.native.audit(Path(directory))` replays each request and checks the
+result, route, unique sessions, escalation path and evidence references.
+It cannot establish that prose correctly interprets the cited facts.
+Keep results private and review manually. No live alert or order writer is
+connected.
+
+## Optional benchmark: paired research review
 
 This opt-in experiment adapts the debate in [Xiao et al.](https://arxiv.org/abs/2412.20138)
 and the [legacy TradingAgents graph](https://github.com/TauricResearch/TradingAgents/blob/9fa1196fffbcfd9de5146d2dd2869df84ab99838/tradingagents/graph/setup.py)
@@ -6,7 +36,7 @@ to a five-year investment horizon. It uses fresh v1 CLI sessions instead of
 importing a second agent runtime. It does not reproduce the paper's trading
 experiment or establish performance in Indian markets.
 
-## What runs
+### What runs in the benchmark
 
 1. A single-pass control and six specialists independently see one frozen
    packet: fundamentals, valuation, industry, governance and disclosures,

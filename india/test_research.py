@@ -83,6 +83,30 @@ class Filings(unittest.TestCase):
 
 
 class Replay(unittest.TestCase):
+    def test_setup_requires_inside_close_before_reclaim(self):
+        state = {}
+        rule = Rule(reclaim=110, setup_close=True, relative_volume="below")
+
+        def close(day, price, volume):
+            return step(
+                state,
+                rule,
+                (100, 110),
+                price,
+                day,
+                official=True,
+                previous="Mon",
+                session_low=105,
+                session_high=112,
+                mean=100,
+                volume=volume,
+            )
+
+        self.assertEqual(close("Mon", 112, 80), Event.WATCH)
+        self.assertEqual(close("Mon", 107, 120), Event.WATCH)
+        self.assertEqual(close("Mon", 107, 80), Event.PENDING)
+        self.assertEqual(close("Tue", 112, 120), Event.CONFIRMED)
+
     def test_one_notification_per_visit(self):
         for rule in (Rule(require_gate="thesis"), Rule(weekly_sma=True)):
             state = {}

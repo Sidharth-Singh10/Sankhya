@@ -128,6 +128,7 @@ def step(
     touched = inside or (
         official
         and rule.reclaim is not None
+        and not rule.setup_close
         and session_high is not None
         and session_low is not None
         and session_low <= high
@@ -211,6 +212,8 @@ def step(
     if ready:
         entry.update(triggered_at=day, armed=False)
         return Event.CONFIRMED
+    if rule.setup_close and not entry.get("setup"):
+        return Event.WATCH
     if not entry.get("notified") and touched:
         entry["notified"] = day
         return Event.PENDING

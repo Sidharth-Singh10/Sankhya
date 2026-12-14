@@ -283,7 +283,7 @@ export function technicalsOf(bars: DailyBars): TechnicalsAnswer {
   const dates = rows.map((bar) => bar.date);
   const closes = rows.map((bar) => closeOf(bar)).filter((value): value is number => value !== null);
   if (closes.length < 2) {
-    return { instrument: bars.instrument ?? null, history_rows: closes.length, rows_needed: 2 };
+    return { instrument: bars.instrument ?? null, window: { bars: closes.length } };
   }
   const withVolume = rows.some((bar) => (bar.volume ?? 0) > 0);
   const { line, signal, histogram } = macd(closes);
@@ -321,8 +321,6 @@ export function technicalsOf(bars: DailyBars): TechnicalsAnswer {
     },
     price_basis: bars.price_basis,
     volume_available: withVolume,
-    history_rows: closes.length,
-    rows_needed: 200,
     rsi: round(at(rsi(closes, 14))),
     macd: round(at(line)),
     macd_signal: round(at(signal)),

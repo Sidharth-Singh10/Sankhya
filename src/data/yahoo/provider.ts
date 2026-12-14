@@ -203,7 +203,7 @@ export function yahooProvider(
   // Yahoo keeps about 60 days of 15-minute bars; older asks are clamped to that.
   const intraday = async (
     symbol: string,
-    query: { interval: "15m" | "1h"; start: string; end?: string; limit: number },
+    query: { interval: "15m" | "1h"; start: string; end?: string },
     signal?: AbortSignal,
   ) => {
     const listing = listingOf(symbol);
@@ -244,7 +244,9 @@ export function yahooProvider(
           revision: under ? ("provisional" as const) : ("final" as const),
         };
       });
-    const kept = all.slice(-query.limit);
+    const kept = all.filter(
+      (bar) => bar.date >= query.start.slice(0, 10) && (!query.end || bar.date <= query.end),
+    );
     return {
       instrument: instrumentOf(answer.meta),
       price_basis: "as traded",
@@ -253,7 +255,7 @@ export function yahooProvider(
       incomplete_because:
         asked < floor ? "Yahoo keeps about 60 days of intraday bars; the window was clamped" : null,
       history_from: from.toISOString().slice(0, 10),
-      earlier_end: all.length > kept.length && kept[0] ? addDays(kept[0].date, -1) : null,
+      earlier_end: null,
     };
   };
   const single = async (symbol: string, call?: Call): Promise<Quote> => {

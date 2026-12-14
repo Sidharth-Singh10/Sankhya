@@ -98,13 +98,14 @@ async function cpi(end: string | undefined, limit: number): Promise<SeriesObserv
   if (!doc?.period || !doc.value) {
     throw new DataError("unavailable", `${NAME}: the IMF series came back empty`, { source: NAME });
   }
-  const rows = doc.period
+  const eligible = doc.period
     .map((period, i) => ({ period, value: doc.value?.[i] ?? null }))
-    .filter((row) => row.value !== null && (!end || `${row.period}-01` <= end))
-    .slice(-limit);
+    .filter((row) => row.value !== null && (!end || `${row.period}-01` <= end));
+  const rows = eligible.slice(-limit);
+  const earlier = eligible.at(-limit - 1);
   return {
     series: CPI,
-    coverage: { continue_end: rows[0] ? `${rows[0].period}-01` : null },
+    coverage: { earlier_end: earlier ? `${earlier.period}-01` : null },
     observations: rows.map((row) => ({
       value: row.value,
       status: "as published",

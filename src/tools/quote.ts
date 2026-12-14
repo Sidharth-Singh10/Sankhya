@@ -41,14 +41,14 @@ export function quoteTool(quotes: Quotes) {
   return defineTool({
     name: "quote",
     description:
-      "Latest quotes of up to 20 instruments at once: a listed security (price, day " +
+      "Latest quotes of one or several instruments at once: a listed security (price, day " +
       "change, session state, 52-week range, market cap; US listings by ticker, others by venue as " +
       "XNSE:VBL), an index or currency pair (series:in.equity_index.nifty_50, fx:USDINR), a futures contract's front month, " +
       "a crypto pair (24-hour change) or a price series.",
     kind: "data",
     parallelSafe: true,
     input: z.object({
-      symbols: z.array(instrument).min(1).max(20).describe("The instruments, one or several"),
+      symbols: z.array(instrument).min(1).describe("The instruments, one or several"),
     }),
     output: QUOTES,
     preview: [

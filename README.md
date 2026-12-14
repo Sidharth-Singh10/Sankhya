@@ -67,7 +67,7 @@ by provider and listing.
 
 **Structured filings and alert rules** are available as optional [Python modules](india/).
 They run separately from the interactive CLI. From the repository root, use
-Python 3.11+ to run `python3 -m unittest india.test_research`. To inspect a
+Python 3.11+ to run `python3 -m unittest discover -s india -t .`. To inspect a
 company's latest published standalone filing:
 
 ```bash
@@ -88,6 +88,12 @@ it). `india.financials.report` takes dated, unadjusted daily bars and uses the
 built Node.js provider for optional consensus snapshots. `india.monitor.step`
 evaluates one rule against caller-supplied observations; the caller must verify
 official sessions, enforce pauses and persist state per tranche.
+
+`india.ownership.collect(symbol, day, isin)` builds a current-day evidence
+archive from NSE shareholding reports, promoter pledges, insider disclosures,
+large deals and corporate actions. Supply the ISIN from a verified financial
+filing and an ISO date in IST. Missing or stale sources appear under `unknown`.
+Read the [India data guide](docs/india-data.md) before comparing snapshots.
 
 **Portfolio monitoring runs separately.** A companion Hermes deployment uses
 the CLI for parallel post-close reviews. It collects exchange disclosures and
@@ -121,12 +127,12 @@ See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
 ## Roadmap
 
-Work on **structured Indian financial statements** and **verifiable monitoring
-rules** is underway. NSE XBRL and publication-time valuation checks are in
-place. BSE reconciliation, broader peer coverage and conversion of remaining
-manual confirmations are still open.
+Work on **financial statements, monitoring and ownership** is underway.
+NSE XBRL, publication-time valuations, simple bonus and split adjustments and
+dated ownership comparisons are in place. Live BSE coverage, complex corporate
+actions and conversion of remaining manual confirmations are still open.
 
-Later work covers ownership and corporate actions, sector-specific operating
+Later work covers sector-specific operating
 metrics, Indian macro data, portfolio risk and historical evaluation. The
 [research roadmap](docs/india-research-roadmap.md) tracks milestones, candidate
 sources and acceptance checks for the CLI and companion deployment.

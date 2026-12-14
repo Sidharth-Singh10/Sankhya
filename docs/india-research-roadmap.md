@@ -1,6 +1,6 @@
 # Indian equity and ETF research roadmap
 
-Planning baseline: 14 December 2026. **Phases 2 and 3 are in progress.**
+Planning baseline: 14 December 2026. **Phases 2–4 are in progress together.**
 
 TradingAgents researches and proposes levels. Deterministic code verifies the
 evidence, evaluates conditions and sends review alerts. The user decides sector
@@ -31,7 +31,7 @@ instrument and no explicit token cap. Use a single writer for validated updates.
 Implemented in [financials.py](../india/financials.py): NSE integrated filings,
 original XML, context and unit checks, dated revisions, separate accounting
 scopes, vendor discrepancy flags and six monthly valuation observations where
-available. Use only filings published by 15:30 IST for each price. Per-share
+available. Use only filings published by each session's close. Per-share
 comparisons are withheld for unresolved corporate actions. The Nifty 500 and
 Nifty Bank comparisons cover the available research subset; medians require
 three comparable peers. Consensus history starts at first collection.
@@ -39,8 +39,9 @@ three comparable peers. Consensus history starts at first collection.
 The companion deployment extracts transcript excerpts. Its Firecrawl MCP
 handoff imports dated public extracts via `python3 -m india.articles`, using a
 JSON array of `symbol`, `url`, `published` and `excerpt` records on stdin.
-BSE structured coverage, adjusted histories, comparable cash-flow periods
-and comprehensive article coverage remain open.
+The provider also extracts dated public publisher text and reconciles aligned
+cash-flow periods. [BSE file comparison](india-data.md) requires separately
+verified XML; automatic collection and comprehensive news remain open.
 
 - [ ] Ingest NSE/BSE XBRL financial statements. Store issuer, ISIN, fiscal
       period, publication time, currency, units, consolidated/standalone scope,
@@ -50,7 +51,7 @@ and comprehensive article coverage remain open.
 - [ ] Build historical valuation series using the financials available **at
   each observation date**. Adjust consistently for corporate actions. Use
       sector-appropriate measures (e.g. P/B versus ROE for banks, not PEG).
-- [ ] Build peer groups from NSE industry classifications. Standardise
+- [x] Build peer groups from NSE industry classifications. Standardise
       comparison periods, definitions and minimum coverage. Report excluded peers.
 - [ ] Add reliable full-text financial news, earnings-call transcripts and
       dated consensus snapshots for estimate revisions. Separate reported results
@@ -67,13 +68,14 @@ EPS figures and standalone versus consolidated debt.
 calendar helpers. The deployment keeps instrument rules, alert history and
 holdings private. Untranslated conditions require manual review. Only pauses
 explicitly attributed to missing evidence can recover automatically. Disclosure
-screening uses title keywords, so it cannot establish the absence of material
-events. Special sessions outside the usual trading week still require review.
+screening covers titles, readable NSE attachments and upcoming capital actions.
+It cannot establish the absence of material events. Special sessions require
+an operator-supplied NSE circular and hours.
 
 - [ ] Encode each tranche's conditions as typed rules: zone touch, reclaim,
       consecutive closes, volume, indicators, NAV limits and fundamental gates.
       Treat unsupported conditions as pending manual verification.
-- [ ] Separate **zone reached**, **confirmation pending**, **confirmed** and
+- [x] Separate **zone reached**, **confirmation pending**, **confirmed** and
       **invalidated**. An intraday touch never confirms a daily or weekly rule.
       Use the NSE trading calendar for holidays and shortened weeks.
 - [x] Retry missing official closes with a bounded schedule. When only traded
@@ -84,7 +86,7 @@ events. Special sessions outside the usual trading week still require review.
 - [x] Distinguish missing evidence from adverse events and invalidations.
       Reassess evidence-only pauses when fresh data arrives. Never automatically
       clear a material thesis break, manual pause or invalidation.
-- [ ] Scan announcements after hours and on non-trading days. Deduplicate
+- [x] Scan announcements after hours and on non-trading days. Deduplicate
       disclosures and pause affected entries on material changes.
 - [ ] Handle gaps through zones, preserve per-tranche history, and re-arm only
       on exit and re-entry or a relevant strategy revision. Never chase a rally
@@ -94,11 +96,19 @@ events. Special sessions outside the usual trading week still require review.
 gap, duplicate tick and restored feed. Verify alert wording, pause recovery
 and deduplication. No unverified confirmation or automated order is allowed.
 
+## Phase 4 — Ownership and corporate activity
+
+- [x] Archive NSE shareholding XBRL, compare adjacent quarters, separate
+      institutional categories and reconcile promoter pledges.
+- [x] Collect dated insider filings and session-specific bulk and block deals.
+      Report unknown coverage and keep instruments and transaction modes distinct.
+- [x] Identify dividends, splits, bonuses, rights and demergers. Adjust simple
+      share ratios at historical observation dates and withhold ambiguous cases.
+- [ ] Reconcile BSE ownership independently, extend deal history, and resolve
+      complex corporate actions with verified entitlement and allocation records.
+
 ## Remaining phases
 
-- [ ] **4 — Ownership and corporate activity.** Add NSE/BSE shareholding,
-      promoter pledges, insider disclosures, bulk/block deals, dividends, splits,
-      bonuses, rights and demergers. Reconcile price and per-share histories.
 - [ ] **5 — Sector providers.** Implement the sector inputs below, with
       publication dates, update frequencies and freshness limits for each series.
 - [ ] **6 — Macro and market conditions.** Add MoSPI CPI, RBI DBIE policy-rate

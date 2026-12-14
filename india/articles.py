@@ -1,9 +1,10 @@
 """Dated handoff from a connected Firecrawl MCP session, restricted to publisher URLs."""
 
+import hashlib
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from .financials import IST, ROOT, save
@@ -51,8 +52,64 @@ def ingest(item):
 
 
 def articles(symbol, day):
-    path = ROOT / "articles" / day / (symbol + ".json")
-    return list(json.loads(path.read_bytes()).items())[-3:] if path.exists() else []
+    records = {}
+    for offset in range(6, -1, -1):
+        then = date.fromisoformat(day) - timedelta(days=offset)
+        path = ROOT / "articles" / str(then) / (symbol + ".json")
+        if path.exists():
+            for url, item in json.loads(path.read_bytes()).items():
+                if (
+                    0
+                    <= (
+                        date.fromisoformat(day) - date.fromisoformat(item["published"])
+                    ).days
+                    <= 7
+                ):
+                    records[url] = item
+    return sorted(records.items(), key=lambda pair: pair[1]["published"])[-4:]
+
+
+def published_extract(item, html, labels):
+    """Only public articleBody metadata from a matching dated publisher record."""
+    host = urlsplit(item["url"]).hostname or ""
+    if not any(host == d or host.endswith("." + d) for d in PUBLISHERS):
+        return None
+    for block in re.findall(
+        r"""<script\b[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+        html,
+        re.IGNORECASE | re.DOTALL,
+    ):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        nodes = data if isinstance(data, list) else [data]
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            if isinstance(node.get("@graph"), list):
+                nodes.extend(node["@graph"])
+            if str(node.get("isAccessibleForFree")).lower() == "false" or not node.get(
+                "articleBody"
+            ):
+                continue
+            try:
+                dt = datetime.fromisoformat(node["datePublished"])
+                if not dt.tzinfo or str(dt.astimezone(IST).date()) != item["at"][:10]:
+                    continue
+            except (KeyError, ValueError, TypeError):
+                continue
+            text = " ".join(str(node["articleBody"]).split())
+            for label in labels:
+                hit = re.search(r"\b" + re.escape(label) + r"\b", text, re.IGNORECASE)
+                if hit and len(text) >= 300:
+                    return {
+                        "url": item["url"],
+                        "published": item["at"][:10],
+                        "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                        "excerpt": text[max(0, hit.start() - 180) : hit.end() + 350],
+                    }
+    return None
 
 
 if __name__ == "__main__":

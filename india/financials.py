@@ -18,6 +18,8 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
+from .actions import classify, on_basis
+
 IST = ZoneInfo("Asia/Kolkata")
 ROOT = Path(os.getenv("SANKHYA_DATA", Path.home() / ".local/share/sankhya"))
 INDEX = "https://www.nseindia.com/api/integrated-filing-results?"
@@ -216,23 +218,37 @@ def valuation(records, when, close, actions):
     if actions is None:
         return {"excluded": "corporate actions unavailable"}
     dates = [date.fromisoformat(r["period"]) for r in rows]
-    if (when.date() - dates[0]).days > 150 or len({r["isin"] for r in rows}) != 1:
-        return {"excluded": "stale or changed issuer"}
+    if (when.date() - dates[0]).days > 150:
+        return {"excluded": "stale issuer"}
     for a in actions:
         ex = datetime.strptime(a["exDate"], "%d-%b-%Y").date()
-        if dates[-1] - timedelta(days=95) <= ex <= when.date() and not re.fullmatch(
-            r"(?:interim |final |special )?dividend\b(?!.*(?:split|bonus|rights|merger)).*",
-            a["subject"],
-            re.IGNORECASE,
+        if (
+            dates[-1] - timedelta(days=95) <= ex <= when.date()
+            and classify(a["subject"])[1] is None
         ):
             return {
                 "excluded": "corporate action requires share-basis reconciliation",
                 "event": a["subject"],
             }
-    metrics = [r["metrics"] for r in rows]
+    try:
+        metrics, adjustments = on_basis(rows, actions, when.date())
+    except ValueError as exc:
+        return {"excluded": "ambiguous share basis", "event": str(exc)}
+    for new, old in itertools.pairwise(rows):
+        if old["isin"] != new["isin"] and not (
+            old.get("symbol")
+            and old.get("symbol") == new.get("symbol")
+            and any(
+                old["period"] < a["ex_date"] <= new["period"]
+                and classify(a["subject"])[0] == "split"
+                for a in adjustments
+            )
+        ):
+            return {"excluded": "changed issuer"}
     out = {
         "as_of": when.isoformat(),
         "close": close,
+        "adjustments": adjustments,
         "periods": [r["period"] for r in rows],
         "filings": [
             {k: r[k] for k in ("published", "url", "sha256") if k in r} for r in rows
@@ -258,6 +274,54 @@ def valuation(records, when, close, actions):
             out["approx_pb"] = round(close * m["implied_shares"] / equity, 3)
             break
     return out
+
+
+def bse_reconciliation(symbol, records, when):
+    """Compare separately archived exchange instances on identical periods/scopes."""
+    directory = ROOT / "bse" / symbol
+    results = []
+    for p in directory.glob("*.json"):
+        meta = json.loads(p.read_bytes())
+        link = urlsplit(meta["xbrl"])
+        if (
+            link.scheme != "https"
+            or not (link.hostname or "").endswith(".bseindia.com")
+            or meta["symbol"] != symbol
+        ):
+            raise ValueError("unverified BSE metadata")
+        raw = p.with_suffix(".xml").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != meta["sha256"]:
+            raise ValueError("BSE checksum mismatch")
+        other = parse(meta, raw)
+        if datetime.fromisoformat(other["published"]) > when:
+            continue
+        local = next(
+            (
+                x
+                for x in asof(records, when, other["scope"])
+                if x["period"] == other["period"] and x["isin"] == other["isin"]
+            ),
+            None,
+        )
+        if not local:
+            continue
+        keys = sorted(local["metrics"].keys() & other["metrics"].keys())
+        results.append(
+            {
+                "period": other["period"],
+                "scope": other["scope"],
+                "bse": other["url"],
+                "nse": local["url"],
+                "published": other["published"],
+                "compared": keys,
+                "differences": {
+                    k: [local["metrics"][k], other["metrics"][k]]
+                    for k in keys
+                    if local["metrics"][k] != other["metrics"][k]
+                },
+            }
+        )
+    return results
 
 
 def filings(symbol, day):
@@ -326,12 +390,78 @@ def estimates(symbol, day):
         "operating_cashflow",
         "return_on_equity_pct",
         "price_to_book",
+        "eps_estimate",
     )
     current = {k: result.get(k) for k in keys}
     if previous:
         old = json.loads(previous[-1].read_bytes())
         current["previous_snapshot"] = {k: old.get(k) for k in keys[:5]}
+        current["rolling_changes"] = {
+            k: round(result[k] - old[k], 5)
+            for k in ("target_mean_price", "forward_eps", "analysts")
+            if all(isinstance(s.get(k), (float, int)) for s in (result, old))
+        }
+        current["basis"] = (
+            "Consecutive vendor snapshots, rolling horizon; not fixed fiscal year revisions."
+        )
     return current
+
+
+def cashflow_ttm(records, when):
+    rows = asof(records, when, "Consolidated")
+    flows = []
+    for r in rows:
+        m = r["metrics"]
+        if m.get("cash_flow_start") and "operating_cash_flow" in m:
+            flows.append(
+                (
+                    date.fromisoformat(m["cash_flow_start"]),
+                    date.fromisoformat(r["period"]),
+                    m["operating_cash_flow"],
+                    r,
+                )
+            )
+    if not flows:
+        return None
+    start, end, value, latest = flows[0]
+    if latest["isin"] != rows[0]["isin"] or (when.date() - end).days > 235:
+        return None
+    components = [latest]
+    if (end - start).days not in (364, 365):
+        annual = next(
+            (
+                x
+                for x in flows
+                if (start - x[1]).days == 1 and (x[1] - x[0]).days in (364, 365)
+            ),
+            None,
+        )
+        if not annual:
+            return None
+        prior = next(
+            (
+                x
+                for x in flows
+                if x[0] == annual[0]
+                and (end - x[1]).days in (365, 366)
+                and x[1].month == end.month
+            ),
+            None,
+        )
+        if not prior:
+            return None
+        components.extend([annual[3], prior[3]])
+        if len({r["isin"] for r in components}) != 1:
+            return None
+        value += annual[2] - prior[2]
+    return {
+        "value_inr": value,
+        "end": str(end),
+        "method": "annual" if len(components) == 1 else "YTD + prior FY - prior YTD",
+        "sources": [
+            {k: r[k] for k in ("period", "published", "url")} for r in components
+        ],
+    }
 
 
 def reconcile(value, latest, vendor):
@@ -370,6 +500,7 @@ def report(symbol, day, bars):
     )
     out = {
         "currency": "INR; EPS per share, ratios in percent",
+        "version": 3,
         "errors": errors,
         "latest": {},
     }
@@ -392,8 +523,16 @@ def report(symbol, day, bars):
         actions = json.loads(
             cached(ACTIONS + query, ROOT / "actions" / day / f"{symbol}.json")
         )
-        if not isinstance(actions, list) or any(r["symbol"] != symbol for r in actions):
+        if (
+            not actions
+            or not isinstance(actions, list)
+            or any(r["symbol"] != symbol for r in actions)
+        ):
             raise ValueError("action coverage unknown")
+        for action in actions:
+            datetime.strptime(action["exDate"], "%d-%b-%Y")
+            if not isinstance(action["subject"], str):
+                raise TypeError("missing corporate action description")
     except (OSError, ValueError, TypeError, KeyError) as exc:
         errors.append(str(exc))
         actions = None
@@ -401,10 +540,35 @@ def report(symbol, day, bars):
     for b in sorted(bars, key=lambda bar: bar["date"]):
         if b["date"] > day or b.get("provisional"):
             continue
-        at = datetime.fromisoformat(b["date"] + "T15:30:00").replace(tzinfo=IST)
+        at = datetime.fromisoformat(
+            b["date"] + "T" + b.get("session_close", "15:30:00")
+        ).replace(tzinfo=IST)
         if at <= when:
-            points[b["date"][:7]] = valuation(records, at, b["close"], actions)
+            point = valuation(records, at, b["close"], actions)
+            if point.get("adjustments") and not b.get("official"):
+                point = {
+                    "excluded": "requires original exchange close for adjusted share basis"
+                }
+            point["price_source"] = b.get("url", "provider daily bar")
+            points[b["date"][:7]] = point
     out["monthly_close_valuations"] = list(points.values())[-6:]
+    flow = cashflow_ttm(records, when)
+    if (
+        flow
+        and actions is not None
+        and not any(
+            classify(a["subject"])[1] is None
+            and 0
+            <= (when.date() - datetime.strptime(a["exDate"], "%d-%b-%Y").date()).days
+            <= 730
+            for a in actions
+        )
+    ):
+        out["operating_cashflow_ttm"] = flow
+    try:
+        out["bse_checks"] = bse_reconciliation(symbol, records, when)
+    except (OSError, ValueError, TypeError, KeyError, ET.ParseError) as exc:
+        errors.append(f"BSE comparison failed: {exc}")
     try:
         vendor = estimates(symbol, day)
         out["vendor_snapshot"] = vendor

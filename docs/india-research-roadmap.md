@@ -1,6 +1,6 @@
 # Indian equity and ETF research roadmap
 
-Planning baseline: 14 December 2026. **Phases 6–7 are in portfolio replay.**
+Planning baseline: 14 December 2026. **Phase 8 is collecting forward evidence.**
 
 TradingAgents researches and proposes levels. Deterministic code verifies the
 evidence, evaluates conditions and sends review alerts. The user decides sector
@@ -138,15 +138,21 @@ and deduplication. No unverified confirmation or automated order is allowed.
       volatility, drawdowns, relative performance and variance contributions.
 - [x] Compare watchlist names with existing holdings and shared economic
       drivers. Run separate market and sector shocks without suggesting sizes.
-- [ ] Audit the [combined context](india-data.md#market-and-portfolio-context)
-      against the archived baseline and verify live feed continuity.
+- [x] Compare the [combined context](india-data.md#market-and-portfolio-context)
+      against the archived baseline. Reconcile exceptional sessions with
+      exchange files when omitted from vendor histories.
+- [ ] Verify live feed continuity across market holidays and session expiry.
 
-## Remaining phases
+## Phase 8 — Performance evaluation
 
-- [ ] **8 — Performance evaluation.** Replay historical alerts using
-      point-in-time evidence. Separate touches from confirmed opportunities.
-      Measure forward returns, drawdowns, missed signals, false positives and
-      benchmark-relative performance by sector, horizon and strategy version.
+- [x] Record point-in-time observations and verify rule transitions, official
+      prices and volumes. Separate live decisions from hypothetical replays.
+- [x] Measure forward price returns, adverse excursions, drawdowns and
+      benchmark excess by sector, strategy version, event and horizon. Report
+      unconfirmed rises and negative outcomes as [diagnostics](india-data.md#signal-evaluation).
+- [ ] Accumulate mature live cohorts. Validate observations against delivery
+      records before reporting notification reliability. Do not infer strategy
+      effectiveness from simulations or missing historical alerts.
 
 ### Sector inputs for phase 5
 

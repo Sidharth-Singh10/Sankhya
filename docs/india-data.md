@@ -133,6 +133,52 @@ including the initial close needed for the first return.
   10% sector decline holds other sectors flat. Do not combine the scenarios.
   Qualitative shared drivers flag possible overlap, not directional forecasts.
 
+## Signal evaluation
+
+`india.evaluation.record` captures the inputs used by the monitor, pre- and
+post-decision state, IST timestamps, evaluated rule, applicable limits,
+benchmark, event and notification intent. A content hash detects changes;
+it is not a signature or evidence of Telegram delivery. Keep journals private.
+Store one row per evaluated tranche, including non-triggering checks. Pauses,
+feed failures and whole-instrument invalidations belong in the companion
+coverage log; do not generate observations for skipped checks.
+
+```python
+from india.evaluation import evaluate
+
+report = evaluate(
+    observations, sessions, prices, indices, benchmarks, breaks,
+    mode="live", volumes=volumes, horizons=(1, 5, 20, 60),
+)
+```
+
+Supply a complete ordered ISO session calendar including verified special
+sessions. Price and volume maps are keyed by symbol then session. Index
+levels are keyed by index name then session. `breaks` maps each symbol to
+dates with a change of price basis. `benchmarks` supplies legacy mappings;
+new records freeze the benchmark with the rule. Use one cohort per call.
+
+The evaluator checks each saved transition against the recorded rule. A
+different monitor engine requires its archived version. Official decisions
+are checked against supplied closes and volumes. Identical records count
+once. A visit can have both a touch and a confirmation, so event classes
+are not additive. A gap or invalidation is not a confirmed opportunity.
+
+Outcomes start at the session close even for an intraday observation. They
+measure unadjusted price changes, not executable fills, dividends, fees or
+account returns. Adverse excursion is measured from the reference close;
+drawdown is measured from each running peak. Unfinished horizons, missing
+prices and reference-price discontinuities are excluded from return samples.
+Missing benchmark coverage suppresses the relevant comparison only.
+
+A negative forward return after confirmation is a false-positive proxy.
+A positive move after a touch with no confirmation is a missed-opportunity
+proxy only with uninterrupted eligible close checks for that rule version.
+Neither establishes a trading error. Overlapping windows are dependent.
+The deployment scores live journals privately after verification. Simulations
+use today's selected rules on older bars, not historical investment decisions.
+Never use their results to manufacture confirmations or revise live levels.
+
 ## Confirmation and recovery
 
 `reviewed_rule` parses explicit predicates. `binding_key` binds a reviewed

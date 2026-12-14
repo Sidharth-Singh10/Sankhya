@@ -133,8 +133,10 @@ and deduplication. No unverified confirmation or automated order is allowed.
 - [x] Reconcile VAHAN monthly registrations to maker totals, screen CERC
       transmission orders by posting date, compare exact FDA legal names
       with dated constituents and separate AMFI flow categories.
+- [x] Reconcile domestic wholesale price and core production indices with
+      dated government releases. Distinguish provisional and final months.
 - [ ] Extend independent coverage: SIAM, FDA subsidiary mapping, domestic
-      commodity prices, ETF creations/redemptions and the outstanding metrics
+      grade-specific rupee prices, ETF creations/redemptions and the outstanding metrics
       in the target table below. Audit coverage before promoting any signal.
 
 ## Phase 6 — Macro and market conditions
@@ -148,6 +150,8 @@ and deduplication. No unverified confirmation or automated order is allowed.
       60 sessions. Retain the source dates and record missing inputs.
 - [x] Archive RBI Handbook table 40 changes separately from daily rates.
 - [x] Compare shared dates across the 2021–2026 Handbook releases.
+- [x] Check dated MPC resolutions from October 2016 against the Handbook
+      and compare announced changes to preceding archived decisions.
 - [ ] Extend the short RBI history with long-run DBIE series and verify
       point-in-time revisions before using it in historical simulations.
 

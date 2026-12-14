@@ -79,6 +79,24 @@ match says nothing about subsidiaries, distributors or production sites.
 downloads cannot prove what was available when a policy change took effect.
 Keep original-vintage simulations disabled.
 
+`india.policy` matches fiscal-year [RBI archives](https://www.rbi.org.in/scripts/Annualpolicy.aspx)
+to individual resolution dates, including directly linked special meetings.
+It separates the announced policy rate from the previous rate and corridor.
+Day-only decisions are eligible from the next day. The Handbook comparison
+stops at publication, and reports conflicts separately from later meetings.
+These are retrospective downloads, not a complete DBIE revision history.
+
+`india.domestic` uses the Office of the Economic Adviser's
+[WPI](https://eaindustry.nic.in/download_data_2223.asp) and
+[core industries](https://eaindustry.nic.in/ici_download_data.asp) workbooks.
+Both are national indices (2022–23 = 100). Check the IST release embargo,
+provisional month and final month separately for each. Match WPI item codes
+and labels, and reconcile the latest two headline levels with the release.
+For core output, reconcile all sector and overall levels used in current,
+month-on-month and year-on-year comparisons with the PDF table. Record
+workbook and release hashes. Neither index measures issuer-specific costs,
+rupee spot prices or sales volumes.
+
 `registrations` checks one VAHAN maker and the sum of calendar months
 against its dashboard total before removing the unfinished month. These
 are revisable active registrations, not wholesale shipments. For CERC use

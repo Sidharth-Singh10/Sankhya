@@ -52,6 +52,8 @@ const serverFields = {
   thinking: z.enum(["chat-template", "none"]),
   /** Model-card sampling for each mode; unset values are left to the server. */
   sampling: z.object({ thinking: sampling.optional(), plain: sampling.optional() }).strict(),
+  /** Extra request headers a gateway or proxy may need. */
+  headers: z.record(z.string(), z.string()),
   contextWindow,
 };
 type ServerFields = { [K in keyof typeof serverFields]?: z.infer<(typeof serverFields)[K]> };
@@ -254,6 +256,7 @@ export async function loadSettings(
           plain: setOnly(server.sampling?.plain),
         },
         ...(server.contextWindow ? { contextWindow: server.contextWindow } : {}),
+        ...(server.headers ? { headers: server.headers } : {}),
         ...(modelKey ? { apiKey: modelKey } : {}),
       };
     }

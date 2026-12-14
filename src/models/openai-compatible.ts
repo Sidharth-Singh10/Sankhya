@@ -22,6 +22,8 @@ type OpenAICompatibleConfig = {
    * chat_template_kwargs.enable_thinking (Qwen and similar templates).
    */
   thinkingSwitch?: "chat-template" | "none";
+  /** Extra request headers a gateway or proxy may need. */
+  headers?: Record<string, string>;
   fetch?: typeof globalThis.fetch;
   /** How long a request may send nothing before it is ended as stalled. */
   stallMs?: number;
@@ -38,6 +40,7 @@ export function openAICompatibleClient(config: OpenAICompatibleConfig): ModelCli
     baseURL: config.baseURL,
     includeUsage: true,
     ...(config.apiKey ? { apiKey: config.apiKey } : {}),
+    ...(config.headers ? { headers: config.headers } : {}),
     ...(config.fetch ? { fetch: config.fetch } : {}),
   });
   return new AiSdkModelClient(
@@ -62,11 +65,14 @@ export function openAICompatibleClient(config: OpenAICompatibleConfig): ModelCli
  * when it reports none or cannot be asked within a few seconds.
  */
 export async function serverContextWindow(
-  config: Pick<OpenAICompatibleConfig, "baseURL" | "model" | "apiKey" | "fetch">,
+  config: Pick<OpenAICompatibleConfig, "baseURL" | "model" | "apiKey" | "headers" | "fetch">,
 ): Promise<number | undefined> {
   try {
     const response = await (config.fetch ?? fetch)(`${config.baseURL.replace(/\/$/, "")}/models`, {
-      headers: config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {},
+      headers: {
+        ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+        ...config.headers,
+      },
       signal: AbortSignal.timeout(REQUEST_MS.modelProbe),
     });
     if (!response.ok) return undefined;

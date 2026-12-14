@@ -152,6 +152,8 @@ export type ModelRoute =
       thinking: "chat-template" | "none";
       /** Model-card sampling for each mode. */
       sampling: { thinking: SamplingSettings; plain: SamplingSettings };
+      /** Extra request headers, for a server that routes on them (a gateway, for instance). */
+      headers?: Record<string, string>;
       contextWindow?: number;
     };
 

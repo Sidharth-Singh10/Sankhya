@@ -92,6 +92,42 @@ govern actual alerts.
 
 ## Evaluation
 
+### Peer and terminal-value checks
+
+`india.qarp_calibration` preserves the original analyst score and runs a
+second calculation in parallel. Require at least three other issuers per
+metric with matching filing periods and exchange dates. Compare trailing
+diluted EPS to closing book per share (a proxy, not average-equity ROE),
+borrowings to book and trailing operating cash flow to implied earnings.
+For banks substitute standalone CET1 and gross NPA for leverage and cash
+conversion. Lower leverage and lower gross NPA rank higher. Do not rank
+moat, management, predictable earnings or sustainable growth from a
+single quarter.
+
+The peer percentile `p` maps to `1 + 4p` on a five-point scale. With `n`
+peers, apply `n/(n+5)` of the difference from the original assessment,
+limited to one point per factor. With no comparable factors, leave the
+challenger absent. The alternative spread falls continuously from seven
+points at a score of 50 to four at 80. The prior strength, cap and spread
+are experimental choices, not fitted coefficients.
+
+`required_multiple` solves for the year-five P/E or P/B needed to earn
+the hurdle on the original business path with dividends retained as cash.
+Compare it with both the assumed multiple and the current peer median.
+`franchise_multiple` tests whether growth funded through retained earnings
+could justify that valuation: continue base growth for zero, five or ten
+extra years, then transition to 3%, 5% or 7% perpetual growth at constant
+ROE. This stylised model assumes payout adjusts to fund growth. It cannot
+price growth requiring external capital. A funding gap is a review flag.
+
+For completed monthly pairs, `compare_monthly` compares the original
+history benchmark with unchanged price and a same-date peer multiple,
+each using only information at the starting close. The peer universe
+is selected retrospectively; selection bias and short histories preclude
+using this diagnostic to set five-year multiples.
+
+### Outcome tracking
+
 `replay` predicts a future monthly close using the starting basis and
 the median of earlier multiples, with at least two prior observations.
 It rejects gaps and flagged discontinuities. The comparison is a simple

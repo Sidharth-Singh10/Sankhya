@@ -65,6 +65,30 @@ The Yahoo provider leaves missing daily bars missing and marks recent data
 provisional. Financial statement, filing, ownership and news coverage varies
 by provider and listing.
 
+**Structured filings and alert rules** are available as optional [Python modules](india/).
+They run separately from the interactive CLI. From the repository root, use
+Python 3.11+ to run `python3 -m unittest india.test_research`. To inspect a
+company's latest published standalone filing:
+
+```bash
+python3 - <<'PY'
+from datetime import datetime
+from india.financials import IST, asof, filings
+
+now = datetime.now(IST)
+records, issues = filings("SBIN", now.date().isoformat())
+print("Coverage issues:", issues)
+for row in asof(records, now, "Standalone")[:1]:
+    print(row["published"], row["url"], row["metrics"])
+PY
+```
+
+The local archive defaults to `~/.local/share/sankhya` (`SANKHYA_DATA` overrides
+it). `india.financials.report` takes dated, unadjusted daily bars and uses the
+built Node.js provider for optional consensus snapshots. `india.monitor.step`
+evaluates one rule against caller-supplied observations; the caller must verify
+official sessions, enforce pauses and persist state per tranche.
+
 **Portfolio monitoring runs separately.** A companion Hermes deployment uses
 the CLI for parallel post-close reviews. It collects exchange disclosures and
 PDF excerpts, compares dated ETF prices and NAVs, checks official NSE closing
@@ -97,10 +121,10 @@ See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
 ## Roadmap
 
-The next two priorities are **structured Indian financial statements** and
-**verifiable monitoring rules**. The first makes historical valuations
-reproducible using only information published at the time. The second separates
-an intraday price touch from a confirmed signal or a broken investment thesis.
+Work on **structured Indian financial statements** and **verifiable monitoring
+rules** is underway. NSE XBRL and publication-time valuation checks are in
+place. BSE reconciliation, broader peer coverage and conversion of remaining
+manual confirmations are still open.
 
 Later work covers ownership and corporate actions, sector-specific operating
 metrics, Indian macro data, portfolio risk and historical evaluation. The

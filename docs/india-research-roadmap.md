@@ -1,6 +1,6 @@
 # Indian equity and ETF research roadmap
 
-Planning baseline: 14 December 2026. **Next: develop phases 2 and 3 together.**
+Planning baseline: 14 December 2026. **Phases 2 and 3 are in progress.**
 
 TradingAgents researches and proposes levels. Deterministic code verifies the
 evidence, evaluates conditions and sends review alerts. The user decides sector
@@ -23,10 +23,24 @@ below describe this deployment, not capabilities available in a fresh install.
 
 Weekday schedule (IST): refresh Kite holdings at 09:05 and 16:05, monitor
 every 15 minutes during trading, research at 16:15, and verify staged reviews
-at 19:00. Run up to four research sessions concurrently, with 30 minutes per
+at 19:00 with retries at 20:00 and 22:00. Run up to four research sessions concurrently, with 30 minutes per
 instrument and no explicit token cap. Use a single writer for validated updates.
 
 ## Phase 2 — Structured financials and comparable valuations
+
+Implemented in [financials.py](../india/financials.py): NSE integrated filings,
+original XML, context and unit checks, dated revisions, separate accounting
+scopes, vendor discrepancy flags and six monthly valuation observations where
+available. Use only filings published by 15:30 IST for each price. Per-share
+comparisons are withheld for unresolved corporate actions. The Nifty 500 and
+Nifty Bank comparisons cover the available research subset; medians require
+three comparable peers. Consensus history starts at first collection.
+
+The companion deployment extracts transcript excerpts. Its Firecrawl MCP
+handoff imports dated public extracts via `python3 -m india.articles`, using a
+JSON array of `symbol`, `url`, `published` and `excerpt` records on stdin.
+BSE structured coverage, adjusted histories, comparable cash-flow periods
+and comprehensive article coverage remain open.
 
 - [ ] Ingest NSE/BSE XBRL financial statements. Store issuer, ISIN, fiscal
       period, publication time, currency, units, consolidated/standalone scope,
@@ -49,16 +63,23 @@ EPS figures and standalone versus consolidated debt.
 
 ## Phase 3 — Deterministic monitoring and recovery
 
+[monitor.py](../india/monitor.py) supplies the reusable rule evaluator and
+calendar helpers. The deployment keeps instrument rules, alert history and
+holdings private. Untranslated conditions require manual review. Only pauses
+explicitly attributed to missing evidence can recover automatically. Disclosure
+screening uses title keywords, so it cannot establish the absence of material
+events. Special sessions outside the usual trading week still require review.
+
 - [ ] Encode each tranche's conditions as typed rules: zone touch, reclaim,
       consecutive closes, volume, indicators, NAV limits and fundamental gates.
       Treat unsupported conditions as pending manual verification.
 - [ ] Separate **zone reached**, **confirmation pending**, **confirmed** and
       **invalidated**. An intraday touch never confirms a daily or weekly rule.
       Use the NSE trading calendar for holidays and shortened weeks.
-- [ ] Retry missing official closes with a bounded schedule. Reconcile price
+- [x] Retry missing official closes with a bounded schedule. Reconcile price
       and volume before applying proposals. On stale, conflicting or missing data,
       retain prior levels and report exactly what remains unverified.
-- [ ] Distinguish missing evidence from adverse events and invalidations.
+- [x] Distinguish missing evidence from adverse events and invalidations.
       Reassess evidence-only pauses when fresh data arrives. Never automatically
       clear a material thesis break, manual pause or invalidation.
 - [ ] Scan announcements after hours and on non-trading days. Deduplicate

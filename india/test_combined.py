@@ -17,12 +17,34 @@ from .monitor import (
     last_session,
     previous_session,
     reviewed_rule,
+    should_notify,
     step,
 )
 from .ownership import changes, insider_events, pattern
 
 
 class IssuerEvidence(unittest.TestCase):
+    def test_vendor_broad_liquidity_preserves_cash_definition(self):
+        facts = {
+            "instant." + key: {"unit": "INR", "value": value}
+            for key, value in (
+                ("CashAndCashEquivalents", 50),
+                ("BankBalanceOtherThanCashAndCashEquivalents", 60),
+                ("CurrentInvestments", 90),
+            )
+        }
+        record = {"period": "2026-09-30", "url": "filing", "facts": facts}
+        vendor = {"total_cash": 200}
+        bridge = f.cash_bridge(record, vendor)
+        self.assertTrue(bridge["matches_broad_total"])
+        self.assertFalse(f.reconcile({}, {"cash": 50}, vendor, bridge))
+        self.assertFalse(
+            f.cash_bridge(record, {"total_cash": 190})["matches_broad_total"]
+        )
+        del facts["instant.CurrentInvestments"]
+        self.assertIsNone(f.cash_bridge(record, vendor))
+        self.assertTrue(f.reconcile({}, {"cash": 50}, vendor))
+
     def test_publisher_matches_date_and_company(self):
         item = {
             "url": "https://www.livemint.com/example",
@@ -169,6 +191,30 @@ class IssuerEvidence(unittest.TestCase):
 
 
 class Confirmations(unittest.TestCase):
+    def test_machine_gate_waits_for_official_evidence(self):
+        spec = {"require_gate": "breadth", "daily_sma": True, "close_in_zone": True}
+        rule = reviewed_rule(spec)
+        state = {}
+        for official, gates, notify in [
+            (False, {}, False),
+            (True, {}, False),
+            (True, {"breadth": True}, True),
+            (True, {"breadth": True}, False),
+        ]:
+            event = step(
+                state,
+                rule,
+                (95, 99),
+                97,
+                "Mon",
+                official=official,
+                gates=gates,
+                sma50=96,
+            )
+            self.assertEqual(
+                should_notify(state, rule, event, automated_gate=True), notify
+            )
+
     def test_weekend_session(self):
         cal = Calendar(
             set(),

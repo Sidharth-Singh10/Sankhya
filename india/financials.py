@@ -464,7 +464,42 @@ def cashflow_ttm(records, when):
     }
 
 
-def reconcile(value, latest, vendor):
+def cash_bridge(record, vendor):
+    """Reconcile vendor liquidity without reclassifying restricted balances as cash."""
+    parts = {}
+    for tag in (
+        "CashAndCashEquivalents",
+        "BankBalanceOtherThanCashAndCashEquivalents",
+        "CurrentInvestments",
+    ):
+        fact = record.get("facts", {}).get("instant." + tag, {})
+        if (
+            fact.get("unit") != "INR"
+            or not isinstance(fact.get("value"), (int, float))
+            or not math.isfinite(fact["value"])
+        ):
+            return None
+        parts[tag] = fact["value"]
+    total = sum(parts.values())
+    observed = vendor.get("total_cash")
+    if (
+        not isinstance(observed, (int, float))
+        or not math.isfinite(observed)
+        or observed <= 0
+    ):
+        return None
+    return {
+        "period": record["period"],
+        "url": record["url"],
+        "components_inr": parts,
+        "broad_liquidity_inr": total,
+        "vendor_total_cash": observed,
+        "matches_broad_total": math.isclose(total, observed, rel_tol=1e-6, abs_tol=1),
+        "note": "Numerical bridge only. Other bank balances and investments are not necessarily unrestricted cash.",
+    }
+
+
+def reconcile(value, latest, vendor, bridge=None):
     differences = []
     for key, filed in (
         ("trailing_eps", value.get("four_quarter_diluted_eps")),
@@ -473,6 +508,8 @@ def reconcile(value, latest, vendor):
         ("total_debt", latest.get("borrowings")),
     ):
         other = vendor.get(key)
+        if key == "total_cash" and bridge and bridge["matches_broad_total"]:
+            continue
         if (
             filed is not None
             and other is not None
@@ -572,10 +609,15 @@ def report(symbol, day, bars):
     try:
         vendor = estimates(symbol, day)
         out["vendor_snapshot"] = vendor
+        consolidated = asof(records, when, "Consolidated")
+        out["cash_bridge"] = (
+            cash_bridge(consolidated[0], vendor) if consolidated else None
+        )
         out["discrepancies"] = reconcile(
             out["monthly_close_valuations"][-1] if points else {},
             out["latest"].get("Consolidated", {}).get("metrics", {}),
             vendor,
+            out["cash_bridge"],
         )
     except (
         OSError,

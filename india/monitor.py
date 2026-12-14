@@ -329,13 +329,15 @@ def step(
     return Event.WATCH
 
 
-def should_notify(entry, rule, event):
+def should_notify(entry, rule, event, *, automated_gate=False):
     """Deliver one review per visit. Machine checks wait for confirmation."""
     if event in (Event.GAP, Event.INVALID):
         return True
     if event == Event.WATCH or entry.get("sent"):
         return False
-    if event == Event.PENDING and not (rule.manual or rule.require_gate):
+    if event == Event.PENDING and not (
+        rule.manual or (rule.require_gate and not automated_gate)
+    ):
         return False
     entry["sent"] = True
     return True

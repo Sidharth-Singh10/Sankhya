@@ -41,12 +41,18 @@ vLLM, Ollama, LM Studio and similar servers work through their OpenAI-style API.
 {
   "model": "openai-compatible/your-model",
   "providers": {
-    "openai-compatible": { "baseURL": "https://your-server/v1" }
+    "openai-compatible": {
+      "baseURL": "https://your-server/v1",
+      "headers": { "X-Research-Project": "Sankhya" }
+    }
   }
 }
 ```
 
 or with `TRADINGAGENTS_BASE_URL` and `TRADINGAGENTS_MODEL` (the model as the server names it). A server key stored with `tradingagents key model` is kept for the address it was stored for, and is not sent to another one.
+
+The optional `headers` map is sent to both the model endpoint and the `/models` discovery endpoint.
+Keep credentials in the model key setting rather than a custom `Authorization` header.
 
 The context window is read from the server when it reports one; to set it, add `"contextWindow": 131072` to the provider's block.
 

@@ -1,143 +1,123 @@
-<p align="center">
-  <a href="https://tauric.ai/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/tauric-logo-dark.svg">
-      <img src="assets/tauric-logo.svg" alt="Tauric Research" width="60%">
-    </picture>
-  </a>
-</p>
+# Sankhya
 
-<p align="center">
-  <a href="https://arxiv.org/abs/2412.20138"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-2412.20138-B31B1B?logo=arxiv"/></a>
-  <a href="https://x.com/TauricResearch"><img alt="X" src="https://img.shields.io/badge/X-TauricResearch-white?logo=x&amp;logoColor=white"/></a>
-  <a href="https://github.com/TauricResearch/"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-TauricResearch-14C290?logo=github&amp;logoColor=white"/></a>
-  <a href="https://www.youtube.com/@TauricResearch"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-TauricResearch-FF0000?logo=youtube&amp;logoColor=white"/></a>
-  <a href="https://tauric.ai/"><img alt="Website" src="https://img.shields.io/badge/Website-tauric.ai-14C290?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTIiIHI9IjEwIi8+PHBhdGggZD0iTTIgMTJoMjBNMTIgMmExNSAxNSAwIDAgMSAwIDIwTTEyIDJhMTUgMTUgMCAwIDAgMCAyMCIvPjwvc3ZnPg=="/></a>
-</p>
+**Investment research for Indian equities and ETFs, from the terminal.**
 
-<p align="center">
-  <a href="https://tauric.ai/"><img alt="TradingAgents #1 Repository of the Day" src="https://trendshift.io/api/badge/repositories/16192" width="250" height="55"/></a>
-</p>
+Sankhya brings NSE listings, Indian benchmarks and RBI data into the
+[TradingAgents](https://github.com/TauricResearch/TradingAgents) research framework.
+Ask a question about a company, compare it with a benchmark, or investigate
+portfolio risk. Specialist agents gather evidence while TypeScript tools
+calculate indicators, returns and risk measures. Sankhya does not place orders.
 
-<p align="center">
-  <a href="https://tauricresearch.github.io/TradingAgents/">English</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/de/">Deutsch</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/es/">Español</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/fr/">français</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/ja/">日本語</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/ko/">한국어</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/pt/">Português</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/ru/">Русский</a> |
-  <a href="https://tauricresearch.github.io/TradingAgents/zh/">中文</a>
-</p>
+## Run from source
 
-<h1 align="center">TradingAgents: Towards Agentic Finance Research</h1>
-
-<p align="center">
-  <img src="assets/demo.gif" alt="TradingAgents researching a question in the terminal" width="100%">
-</p>
-
-## Quick start
-
-**1. Get an API key**
-
-- Sign up at [Tauric Research](https://tauric.ai/signup).
-- Create your [Tauric API key](https://tauric.ai/settings/api-keys).
-
-**2. Install**
+Use Node.js 22 or later, npm and a supported model provider.
 
 ```bash
-curl -fsSL https://tauric.ai/tradingagents/install.sh | sh
+git clone git@github.com:Sidharth-Singh10/Sankhya.git
+cd Sankhya
+npm ci
+npm run build
+node dist/cli/main.js
 ```
 
-Or with npm: `npm i -g @tauric/tradingagents`
+Choose a model during the first interactive session. For an existing API key,
+local model or OpenAI-compatible gateway, see [Models](docs/models.md) and
+[Configuration](docs/configuration.md). Model access and financial data access
+are separate: some data tools require a Tauric API key.
 
-**3. Run**
+The CLI still uses the `tradingagents` command and configuration names for
+compatibility. Build this checkout to get Sankhya's changes. The upstream
+installer and `@tauric/tradingagents` npm package install Tauric's version.
+
+### Try a research question
 
 ```bash
-tradingagents
+node dist/cli/main.js -p \
+  "Compare XNSE:SBIN and XNSE:AXISBANK against series:in.equity_index.nifty_bank over the last year. Use common trading dates, report drawdowns and cite the data window." \
+  --limit question.time=10m
 ```
 
-Start your agentic finance research with Tauric!
+For a company review, try asking: _Which assumptions about credit costs and
+return on equity would justify SBIN's price-to-book multiple? Separate reported
+figures from estimates and identify anything you couldn't verify._
 
-## Models
+In the interactive CLI, `/model` changes the model, `/resume` restores a
+session and `/export` saves a report. See the [usage guide](docs/usage.md).
 
-| Provider                                        | Needs                                      |
-| ----------------------------------------------- | ------------------------------------------ |
-| Tauric AI                                       | [Tauric API key](https://tauric.ai/signup) |
-| OpenAI, Anthropic, Google, DeepSeek, OpenRouter | their API key                              |
-| Self-hosted models (vLLM, Ollama)               | its address and model                      |
-| AI subscriptions (ChatGPT)                      | `tradingagents login chatgpt`              |
+## What this fork adds
 
-With another provider, `/login` adds a Tauric API key for filings, statements and news. See
-[docs/models.md](docs/models.md).
+| Area                 | Available in this repository                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Instrument discovery | Search NSE equities by company or symbol, return ISINs where available, and merge results across providers by instrument key.           |
+| Market data          | Yahoo Finance support for venue-qualified listings, daily and intraday bars, analyst estimates and earnings calendars where available.  |
+| Benchmarks           | Nifty 50, Nifty Bank, India VIX, Sensex, INR currency pairs and commodity series. See the [series catalogue](src/data/yahoo/series.ts). |
+| Technical analysis   | Local calculations from daily bars, including RSI, MACD, ATR, ADX and Bollinger Bands. Insufficient history yields missing values.      |
+| Risk                 | Explicit observation windows for return and drawdown calculations.                                                                      |
+| Macro                | RBI policy-rate snapshots and monthly Indian CPI from IMF data via DBnomics. Check the last observation date before use.                |
+| Model gateways       | Optional custom headers for OpenAI-compatible model requests and discovery.                                                             |
 
-## Usage
+## Current state and limits
 
-Type a question and press Enter. Every figure in the answer is marked with its source, and a numbered list of
-sources follows.
+**The research CLI runs from source.** The [provider routes](src/data/routes.ts)
+show which sources each tool can use. NSE's equity master identifies listings;
+it does not supply their prices. A last trade is not a confirmed daily close.
+The Yahoo provider leaves missing daily bars missing and marks recent data
+provisional. Financial statement, filing, ownership and news coverage varies
+by provider and listing.
 
-| Command   | Does                                                             |
-| --------- | ---------------------------------------------------------------- |
-| `/`       | Open the commands                                                |
-| `/model`  | Choose the model and how hard it reasons                         |
-| `/resume` | Resume an earlier session                                        |
-| `/export` | Save the last answer as a PDF report, or the session as Markdown |
-| `/copy`   | Copy the last answer                                             |
-| `/help`   | List every command and key                                       |
+**Portfolio monitoring runs separately.** A companion Hermes deployment uses
+the CLI for parallel post-close reviews. It collects exchange disclosures and
+PDF excerpts, compares dated ETF prices and NAVs, checks official NSE closing
+files and sends Telegram alerts. Those scripts, schedules, broker sessions and
+private holdings are outside this repository. Cloning Sankhya gives you the
+research engine, not a connected brokerage account or a running monitor.
 
-Shift+Tab switches to plan mode, where the agent proposes a research plan first.
+## Development
 
-## Architecture
+| Path                                                                  | Responsibility                                                             |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`src/data/`](src/data/)                                              | Provider adapters, instrument identifiers, routing and market calculations |
+| [`src/tools/`](src/tools/)                                            | Research tools and the data they expose to agents                          |
+| [`src/engine/`](src/engine/)                                          | Research orchestration and provider registration                           |
+| [`src/models/`](src/models/)                                          | Model clients and gateway integrations                                     |
+| [`specs/agents/`](specs/agents/) and [`specs/skills/`](specs/skills/) | Specialist roles and reusable research workflows                           |
 
-<p align="center">
-  <img src="assets/taxonomy.svg" alt="What TradingAgents can call on: the main agent's tools, its data and compute tools, its agents and its skills" width="100%">
-</p>
+Run these checks before opening a pull request:
 
-## Agents and skills
-
-The main agent plans the research, reads what the question needs with its data tools, and works the numbers
-with its compute tools. For depth, it briefs specialist agents, each in its own context:
-
-| Agent           | Covers                                                                           |
-| --------------- | -------------------------------------------------------------------------------- |
-| Equity Research | a company's statements, filings, estimates, valuation, ownership and news        |
-| Macro Strategy  | growth, inflation, rates and the yield curve, credit, sectors, cross-asset moves |
-| Quant Research  | returns, volatility, drawdowns, correlation and beta, technical indicators       |
-| Risk Analysis   | what could make a position lose, and what would show it early                    |
-
-For a known kind of research it follows a skill:
-
-| Area      | Skills                                                                                 |
-| --------- | -------------------------------------------------------------------------------------- |
-| Companies | company snapshot, earnings preview and review, filing review, full analysis            |
-| Valuation | DCF, relative valuation, scenario analysis                                             |
-| Markets   | macro outlook, market brief, performance comparison, sector review, technical analysis |
-| Risk      | portfolio review, risk assessment, thesis review                                       |
-
-You can add your own agents and skills as Markdown files ([docs/usage.md](docs/usage.md)). TradingAgents researches
-and answers; it does not place trades.
-
-## Documentation
-
-- [Install](docs/install.md): the installer, npm, release files and updates.
-- [Usage](docs/usage.md): the terminal, one-off questions, sessions, agents and skills, sources, sync and limits.
-- [Models](docs/models.md): providers, keys, reasoning and OpenAI-compatible servers.
-- [Configuration](docs/configuration.md): files and environment variables.
-
-To report an issue or open a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a security problem, [SECURITY.md](SECURITY.md).
-
-## Citation
-
-```bibtex
-@article{xiao2024tradingagents,
-  title={TradingAgents: Multi-agents LLM financial trading framework},
-  author={Xiao, Yijia and Sun, Edward and Luo, Di and Wang, Wei},
-  journal={arXiv preprint arXiv:2412.20138},
-  year={2024}
-}
+```bash
+npm run typecheck
+npm run lint
+npm run build
+node dist/cli/main.js --version
 ```
 
-## License
+When adding a data source, document its identifiers, units, timestamps and
+failure modes. Test missing and stale inputs as well as successful responses.
+See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
-Apache-2.0. See [LICENSE](LICENSE).
+## Roadmap
+
+The next two priorities are **structured Indian financial statements** and
+**verifiable monitoring rules**. The first makes historical valuations
+reproducible using only information published at the time. The second separates
+an intraday price touch from a confirmed signal or a broken investment thesis.
+
+Later work covers ownership and corporate actions, sector-specific operating
+metrics, Indian macro data, portfolio risk and historical evaluation. The
+[research roadmap](docs/india-research-roadmap.md) tracks milestones, candidate
+sources and acceptance checks for the CLI and companion deployment.
+
+## Credits and license
+
+Sankhya is an independent fork of
+[Tauric Research's TradingAgents](https://github.com/TauricResearch/TradingAgents),
+based on [version 1.0.2](https://github.com/TauricResearch/TradingAgents/commit/647ae8b).
+Credit for the original research framework, specialist agents, tool architecture
+and terminal interface belongs to Tauric Research and the upstream contributors.
+The original Git history and copyright notices are retained.
+
+Original paper: Yijia Xiao, Edward Sun, Di Luo and Wei Wang,
+[_TradingAgents: Multi-Agents LLM Financial Trading Framework_](https://arxiv.org/abs/2412.20138)
+(2024).
+
+Licensed under [Apache 2.0](LICENSE). See [third-party licenses](licenses/).

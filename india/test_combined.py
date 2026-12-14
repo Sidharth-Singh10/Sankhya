@@ -9,7 +9,7 @@ from unittest.mock import patch
 from . import financials as f
 from . import ownership
 from .actions import classify, on_basis
-from .articles import published_extract
+from .articles import news_index, published_extract
 from .monitor import (
     Calendar,
     Event,
@@ -25,6 +25,45 @@ from .ownership import changes, insider_events, pattern
 
 
 class IssuerEvidence(unittest.TestCase):
+    def test_dual_listing_needs_same_bytes_and_equity_scrip(self):
+        xml = b"<xbrl><ScripCode>500001</ScripCode><Symbol>TEST</Symbol><ISIN>INE000A01012</ISIN><DateOfReport>2026-09-30</DateOfReport></xbrl>"
+        pattern = {
+            "bse_code": "500001",
+            "isin": "INE000A01012",
+            "published": "2026-10-10T12:00:00+05:30",
+            "period": "2026-09-30",
+            "sha256": hashlib.sha256(xml).hexdigest(),
+        }
+        bse = {
+            "scripcode": "500001",
+            "at": "2026-12-14T12:00:00",
+            "url": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pdf",
+        }
+        nse = {
+            "symbol": "TEST",
+            "url": "https://nsearchives.nseindia.in/corporate/test.pdf",
+            "at": "2026-12-14T12:05:00",
+        }
+
+        def verify(item, pdf=b"%PDF-1", hour=13):
+            return ownership.announcement_match(
+                pattern,
+                xml,
+                item,
+                nse,
+                b"%PDF-1",
+                pdf,
+                datetime(2026, 12, 14, hour, tzinfo=f.IST),
+            )
+
+        self.assertEqual(verify(bse)["symbol"], "TEST")
+        with self.assertRaises(ValueError):
+            verify(bse | {"scripcode": "900001"})
+        with self.assertRaises(ValueError):
+            verify(bse, b"%PDF-2")
+        with self.assertRaises(ValueError):
+            verify(bse, hour=12)
+
     def test_vendor_broad_liquidity_preserves_cash_definition(self):
         facts = {
             "instant." + key: {"unit": "INR", "value": value}
@@ -45,6 +84,29 @@ class IssuerEvidence(unittest.TestCase):
         del facts["instant.CurrentInvestments"]
         self.assertIsNone(f.cash_bridge(record, vendor))
         self.assertTrue(f.reconcile({}, {"cash": 50}, vendor))
+
+    def test_sitemap_uses_publication_not_modification_and_binds_host(self):
+        raw = b"""<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+            xmlns:n="http://www.google.com/schemas/sitemap-news/0.9">
+            <url><loc>https://www.livemint.com/example</loc><lastmod>2026-12-14</lastmod>
+            <n:news><n:publication><n:language>en</n:language></n:publication>
+            <n:publication_date>2026-12-13T23:00:00Z</n:publication_date>
+            <n:title>Example</n:title></n:news></url></urlset>"""
+
+        def index(data):
+            return news_index(
+                data,
+                "https://www.livemint.com/sitemap/today.xml",
+                datetime(2026, 12, 14, 9, tzinfo=f.IST),
+            )
+
+        self.assertEqual(index(raw)[0]["at"], "2026-12-14T04:30:00+05:30")
+        for invalid in (
+            raw.replace(b"12-13", b"12-14"),
+            raw.replace(b"12-13", b"12-01"),
+            raw.replace(b"livemint.com", b"livemint.com.example"),
+        ):
+            self.assertFalse(index(invalid))
 
     def test_publisher_matches_date_and_company(self):
         item = {

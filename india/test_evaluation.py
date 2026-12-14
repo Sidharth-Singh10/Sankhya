@@ -55,6 +55,34 @@ class SignalAudit(unittest.TestCase):
             horizons=(1, 2, 5),
         )
 
+    def test_special_session_slots_exclude_close_and_unfinished_windows(self):
+        start = self.start.replace(hour=14, minute=20)
+        end = start + timedelta(minutes=75)
+
+        def batch(offset, **changes):
+            return {
+                "checked_at": (start + timedelta(minutes=offset)).isoformat(),
+                "expected": ["TEST"],
+                **changes,
+            }
+
+        rows = [
+            batch(10),
+            batch(25, missing=["TEST"]),
+            batch(35, stale=["TEST"]),
+            batch(45),
+            batch(46),
+            batch(75),
+        ]
+        slots = ev.checkpoints(start, end, rows, end)
+        self.assertEqual(
+            [x["status"] for x in slots],
+            ["covered", "incomplete", "stale_snapshot", "ambiguous", "missing"],
+        )
+        self.assertEqual(
+            ev.checkpoints(start, end, rows, start + timedelta(minutes=19)), slots[:1]
+        )
+
     def test_live_handoff_requires_unique_confirmed_receipt(self):
         row = self.observation()
         run = {

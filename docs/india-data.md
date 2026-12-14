@@ -43,6 +43,14 @@ optional `revisionDate`, `pr_and_prgrp`, `xbrl` (BSE URL) and `sha256`.
 The XML must independently identify the issuer, quarter and BSE scrip code.
 An empty comparison means unknown coverage.
 
+For corporate announcements, `ownership.announcement_identity` binds a
+BSE attachment to the scrip code, symbol, ISIN and period in an already
+verified ownership XML available when the announcement was posted.
+`announcement_match` additionally requires same-day, byte-identical BSE
+and NSE PDFs by the cutoff. Count them as **one** disclosure, not two
+independent financial or shareholding filings. Other scrips of the same
+issuer can include debt securities; keep them separate.
+
 `india.supplements` reads the exchange CSV export rather than the capped
 JSON preview. Missing trades do not prove absence. PPAC workbooks cover
 completed months only. Indian basket prices are not producer realisations;
@@ -64,6 +72,11 @@ an order. A petition title does not establish an approved tariff.
 `fund_flows` takes decoded AMFI worksheet rows in INR crore and reconciles
 subscriptions less redemptions to net flows. Gold ETF, Equity ETF and
 Other ETFs are different categories, never individual fund flows.
+
+`articles.news_index` reads dated English news sitemap entries from the
+publisher's own HTTPS host. It checks publication time rather than the
+last modification date and records the index digest. A sitemap entry is
+only a headline until independently matched to a publisher article.
 
 `articles.transcript` screens issuer identity, publication window, length
 and page markers. The collector verifies PDF bytes and stores the exchange
@@ -264,6 +277,13 @@ different monitor engine requires its archived version. Official decisions
 are checked against supplied closes and volumes. Identical records count
 once. A visit can have both a touch and a confirmation, so event classes
 are not additive. A gap or invalidation is not a confirmed opportunity.
+
+`evaluation.checkpoints` takes intraday batch summaries with `checked_at`,
+`expected`, `missing`, `unavailable` and `stale` fields. Only closed
+15-minute intervals between session open and close are scored. A missing
+journal is not proof the scheduler failed. Separate incomplete batches,
+stale holdings and ambiguous duplicate runs from complete checks. Official
+close verification never fills a missing intraday interval.
 
 `evaluation.handoff` accepts only replay-verified live notification intents.
 Supply scheduler outputs restricted to the matching job and observation

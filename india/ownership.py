@@ -115,6 +115,74 @@ def pattern(row, raw):
     }
 
 
+def announcement_identity(pattern, xml, bse, symbol, cutoff):
+    """Resolve the equity scrip from a previously verified ownership filing."""
+    code = pattern["bse_code"]
+    if (
+        not re.fullmatch(r"\d{6}", code or "")
+        or hashlib.sha256(xml).hexdigest() != pattern["sha256"]
+    ):
+        raise ValueError("unverified scrip mapping")
+    if b"<!DOCTYPE" in xml:
+        raise ValueError("DTD not supported")
+    root = ET.fromstring(xml)
+    if (
+        any(
+            {x.text for x in root.findall("{*}" + tag)} != {expected}
+            for tag, expected in (
+                ("ScripCode", code),
+                ("ISIN", pattern["isin"]),
+                ("Symbol", symbol),
+                ("DateOfReport", pattern["period"]),
+            )
+        )
+        or bse["scripcode"] != code
+        or not re.fullmatch(
+            r"https://www\.bseindia\.com/xml-data/corpfiling/Attach(?:Live|His)/[0-9a-fA-F-]{36}\.pdf",
+            bse["url"],
+            re.IGNORECASE,
+        )
+    ):
+        raise ValueError("unmatched issuer or attachment")
+    at = datetime.fromisoformat(bse["at"])
+    at = at.astimezone(IST) if at.tzinfo else at.replace(tzinfo=IST)
+    mapping = datetime.fromisoformat(pattern["published"])
+    if not cutoff.tzinfo or not mapping.tzinfo or not mapping <= at <= cutoff:
+        raise ValueError("scrip mapping unavailable at publication")
+    return at
+
+
+def announcement_match(pattern, xml, bse, nse, bse_pdf, nse_pdf, cutoff):
+    """Verify one dual-posted PDF. Duplicate bytes are one disclosure, not two facts."""
+    at = announcement_identity(pattern, xml, bse, nse["symbol"], cutoff)
+    other = datetime.fromisoformat(nse["at"])
+    other = other.astimezone(IST) if other.tzinfo else other.replace(tzinfo=IST)
+    if (
+        not re.fullmatch(
+            r"https://(?:nsearchives|archives)\.nseindia\.(?:in|com)/corporate/[\w.%-]+\.pdf",
+            nse["url"],
+            re.IGNORECASE,
+        )
+        or not datetime.fromisoformat(pattern["published"]) <= other <= cutoff
+        or at.date() != other.date()
+        or not bse_pdf.startswith(b"%PDF-")
+        or nse_pdf != bse_pdf
+    ):
+        raise ValueError("publication or PDF mismatch")
+    return {
+        "symbol": nse["symbol"],
+        "isin": pattern["isin"],
+        "bse_code": pattern["bse_code"],
+        "bse": bse["url"],
+        "nse": nse["url"],
+        "bse_at": at.isoformat(),
+        "nse_at": other.isoformat(),
+        "mapping_sha256": pattern["sha256"],
+        "pdf_sha256": hashlib.sha256(bse_pdf).hexdigest(),
+        "scope": "Identical exchange attachments; one disclosure, not independent XBRL.",
+    }
+
+
 def bse_checks(symbol, isin, patterns, when):
     """Compare separately archived BSE ownership XML on matching issuer and period."""
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9&.-]{0,29}", symbol) or when.tzinfo is None:

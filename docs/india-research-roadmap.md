@@ -43,6 +43,8 @@ The provider also extracts dated public publisher text and reconciles aligned
 cash-flow periods. [BSE file comparison](india-data.md) requires separately
 verified XML; automatic collection and comprehensive news remain open.
 
+- [x] Verify BSE equity announcement identities and match identical
+      dual-listed PDF attachments without double-counting issuer evidence.
 - [ ] Ingest NSE/BSE XBRL financial statements. Store issuer, ISIN, fiscal
       period, publication time, currency, units, consolidated/standalone scope,
       restatements and source links. Preserve originals for reconciliation.
@@ -57,6 +59,8 @@ verified XML; automatic collection and comprehensive news remain open.
       analyst counts and rolling estimates separate.
 - [x] Screen full call transcripts, including issuer PDFs linked from exchange
       notices. Retain the source hashes and page references for commentary.
+- [x] Discover dated publisher headlines through news sitemaps and retain
+      index hashes separately from article text.
 - [ ] Establish sustained full-text financial news and transcript coverage
       across issuers. Track missing, inaccessible and headline-only sources.
 
@@ -157,6 +161,8 @@ and deduplication. No unverified confirmation or automated order is allowed.
       exchange files when omitted from vendor histories.
 - [x] Exercise closed sessions, missing closes, stale snapshots and recovery
       in isolation. Record missing observations separately from silent checks.
+- [x] Audit completed intraday windows separately from settled closes,
+      including sessions with exceptional opening and closing times.
 - [ ] Verify live feed continuity across market holidays and session expiry.
 
 ## Phase 8 — Performance evaluation

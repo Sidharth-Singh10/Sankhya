@@ -5,7 +5,7 @@ import json
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import monitor
@@ -141,6 +141,42 @@ def verify(row):
     if state != row["after"] or event.value != row["event"] or notify != row["notify"]:
         raise ValueError("replay mismatch")
     return d
+
+
+def checkpoints(opening, closing, batches, cutoff):
+    """Audit the half-open trading session. Settled closes are separate evidence."""
+    if not all(t.tzinfo for t in (opening, closing, cutoff)) or not opening < closing:
+        raise ValueError("invalid session window")
+    interval = timedelta(minutes=15)
+    result = []
+    slot = opening
+    while slot < closing and min(slot + interval, closing) <= cutoff:
+        matches = []
+        for batch in batches:
+            at = datetime.fromisoformat(batch["checked_at"])
+            if slot <= at < min(slot + interval, closing):
+                matches.append(batch)
+        if not matches:
+            status = "missing"
+        elif len(matches) > 1:
+            status = "ambiguous"
+        else:
+            batch = matches[0]
+            if (
+                not batch.get("expected")
+                or batch.get("missing")
+                or batch.get("unavailable")
+            ):
+                status = "incomplete"
+            elif batch.get("stale"):
+                status = "stale_snapshot"
+            else:
+                status = "covered"
+        result.append(
+            {"slot": slot.isoformat(), "status": status, "batches": len(matches)}
+        )
+        slot += interval
+    return result
 
 
 def handoff(row, runs):

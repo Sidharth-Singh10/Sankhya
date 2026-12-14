@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
@@ -21,6 +22,53 @@ PUBLISHERS = (
     "nseindia.com",
     "nseindia.in",
 )
+
+
+def news_index(raw, source, cutoff):
+    """Publisher news sitemaps are dated discovery records, never article text."""
+    host = urlsplit(source).hostname or ""
+    if (
+        not cutoff.tzinfo
+        or urlsplit(source).scheme != "https"
+        or not any(host == d or host.endswith("." + d) for d in PUBLISHERS)
+        or b"<!DOCTYPE" in raw
+    ):
+        raise ValueError("untrusted sitemap or cutoff")
+    root = ET.fromstring(raw)
+    if root.tag != "{http://www.sitemaps.org/schemas/sitemap/0.9}urlset":
+        raise ValueError("unexpected sitemap")
+    digest = hashlib.sha256(raw).hexdigest()
+    rows = {}
+    for item in root.findall("{*}url"):
+        url = item.findtext("{*}loc", "").strip()
+        news = item.find("{*}news")
+        if news is None or news.findtext("{*}publication/{*}language") != "en":
+            continue
+        try:
+            at = datetime.fromisoformat(
+                news.findtext("{*}publication_date", "").strip()
+            )
+            link = urlsplit(url)
+            if (
+                not at.tzinfo
+                or not timedelta(0) <= cutoff - at <= timedelta(days=7)
+                or link.scheme != "https"
+                or link.netloc != host
+            ):
+                continue
+        except ValueError:
+            continue
+        title = " ".join(news.findtext("{*}title", "").split())
+        if title:
+            rows[url] = {
+                "url": url,
+                "at": at.astimezone(IST).isoformat(),
+                "title": title,
+                "publisher": host,
+                "index": source,
+                "index_sha256": digest,
+            }
+    return list(rows.values())
 
 
 def ingest(item):

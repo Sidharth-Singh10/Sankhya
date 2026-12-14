@@ -60,7 +60,8 @@ export const instrument = z
     "a ticker such as AAPL, or a key as find_instrument gives it (fx:EURUSD, crypto:BTC-USDT)",
   )
   .describe(
-    "A US ticker such as AAPL, or an instrument key from find_instrument: future:XNYM:CL, fx:EURUSD, crypto:BTC-USDT, series:us.equity_index.sp500",
+    "A US ticker such as AAPL, a listing on another exchange as XNSE:VBL, a currency pair as fx:USDINR, a market series as series:in.equity_index.nifty_50, " +
+      "or an instrument key from find_instrument: future:XNYM:CL, crypto:BTC-USDT, series:us.equity_index.sp500",
   )
   .transform((value) => {
     // A bare ticker stays a ticker; a typed key is written as answers name it.
@@ -74,7 +75,9 @@ export const symbol = z
   .trim()
   .transform((value) => value.replace(/^security:/i, ""))
   .pipe(z.string().regex(/^[A-Za-z0-9.:-]{1,32}$/, "a ticker such as AAPL, or MIC:SYMBOL"))
-  .describe("A US ticker such as AAPL, or MIC:SYMBOL such as XNAS:AAPL when a ticker is ambiguous")
+  .describe(
+    "A US ticker such as AAPL, or MIC:SYMBOL such as XNAS:AAPL or XNSE:VBL when a ticker is ambiguous",
+  )
   .transform((value) => value.toUpperCase());
 
 /** "Apple Inc. (security:AAPL, XNAS, USD)", with the listing's state when it is no longer listed. */

@@ -27,6 +27,7 @@ const MATCH = z.object({
   name: z.string().nullable(),
   type: z.string().nullable(),
   listing_state: z.string().nullable(),
+  isin: z.string().nullable(),
   /** The tools that read it. */
   tools: z.array(z.string()),
 });
@@ -36,9 +37,11 @@ export function findInstrumentTool(instruments: Instruments) {
   return defineTool({
     name: "find_instrument",
     description:
-      "Find instruments by name or code (gold, crude oil, S&P 500, euro dollar, bitcoin, CPI) and get their keys " +
+      "Find instruments by name or code (gold, crude oil, S&P 500, euro dollar, bitcoin, CPI) and listings by name, " +
+      "ticker or exchange (VBL, VBL NSE, RELIANCE NSE) and get their keys " +
       "for quote, price_history, technicals and macro_series, with the tools that serve each. A US stock's ticker " +
-      "works in those tools as it is.",
+      "works in those tools as it is; an Indian listing carries its ISIN and its key (XNSE:VBL); a market series is " +
+      "keyed as series:in.equity_index.nifty_50 or series:in.equity_index.india_vix.",
     kind: "data",
     parallelSafe: true,
     input: z.object({
@@ -53,6 +56,7 @@ export function findInstrumentTool(instruments: Instruments) {
         name: match.name ?? null,
         type: match.type ?? null,
         listing_state: match.listing_state ?? null,
+        isin: match.isin ?? null,
         tools: match.serves.flatMap((capability) => TOOL_OF[capability] ?? []),
       }));
       return {
@@ -68,8 +72,9 @@ export function findInstrumentTool(instruments: Instruments) {
       const rows = matches.map((match) => {
         const state =
           match.listing_state && match.listing_state !== "listed" ? `, ${match.listing_state}` : "";
+        const isin = match.isin ? `, ISIN ${match.isin}` : "";
         return oneLine(
-          `- ${match.key}: ${match.name ?? "unnamed"} (${match.type ?? "type not stated"}${state})${match.tools.length ? `; ${match.tools.join(", ")}` : "; no tool here reads it"}`,
+          `- ${match.key}: ${match.name ?? "unnamed"} (${match.type ?? "type not stated"}${state}${isin})${match.tools.length ? `; ${match.tools.join(", ")}` : "; no tool here reads it"}`,
         );
       });
       return [head, ...shownOf(rows, roomIn(room, [head]), id ? referenceTo(id, "matches") : undefined)];

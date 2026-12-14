@@ -64,8 +64,18 @@ export function returnsRiskTool() {
           : { ...risk, sessions_per_year: prepared.perYear, notes: [...prepared.notes, ...risk.notes] };
       });
       const to = latestComputed(results);
+      const spans = sources
+        .map((one) => `${one.label} ${one.dates[0] ?? "?"}–${one.dates.at(-1) ?? "?"}`)
+        .join("; ");
       return {
-        payload: { risk_free_annual_pct, notes: basisNotes(sources), results },
+        payload: {
+          risk_free_annual_pct,
+          notes: [
+            ...basisNotes(sources),
+            `figures cover the sessions supplied (${spans}); a peak or trough outside that window is not part of them`,
+          ],
+          results,
+        },
         provenance: { source: "computed", syncs: true, ...(to ? { as_of: to } : {}) },
         summary: results
           .map((result) =>

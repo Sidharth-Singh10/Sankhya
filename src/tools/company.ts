@@ -143,7 +143,7 @@ export function estimatesTool(profiles: Profiles) {
   return defineTool({
     name: "estimates",
     description:
-      "What analysts expect of a US-listed company: the consensus rating, price targets, the ratings' distribution and " +
+      "What analysts expect of a listed company, on any venue its data reaches: the consensus rating, price targets, the ratings' distribution and " +
       "EPS estimates; and its calendar: the next announced earnings date with its EPS and revenue estimates (or that " +
       "none is announced yet) and the latest dividend. Each part says when its data was refreshed.",
     kind: "data",

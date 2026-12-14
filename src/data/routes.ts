@@ -7,7 +7,7 @@
  */
 import type { Capability } from "./capabilities.js";
 
-export type ProviderName = "tauric" | "yahoo" | "polymarket";
+export type ProviderName = "tauric" | "yahoo" | "polymarket" | "nse" | "india";
 
 export const ROUTES: { readonly [Name in Capability]: readonly ProviderName[] } = {
   quotes: ["tauric", "yahoo"],
@@ -15,12 +15,16 @@ export const ROUTES: { readonly [Name in Capability]: readonly ProviderName[] } 
   statements: ["tauric"],
   filings: ["tauric"],
   news: ["tauric"],
-  profiles: ["tauric"],
+  // Yahoo carries the consensus and the calendar for listings outside the US too; the profile itself
+  // stays with Tauric, which is the only source that has one.
+  profiles: ["yahoo", "tauric"],
   ownership: ["tauric"],
   corporateActions: ["tauric"],
-  technicals: ["tauric"],
-  macroSeries: ["tauric"],
-  instruments: ["tauric"],
+  // Computed from daily bars, so it needs no key and covers every venue the price tools reach.
+  technicals: ["yahoo", "tauric"],
+  macroSeries: ["india", "tauric"],
+  // NSE's symbol list names every Indian listing, with its ISIN; Yahoo quotes and searches the rest.
+  instruments: ["nse", "tauric", "yahoo"],
   syntheses: ["tauric"],
   crossSections: ["tauric"],
   markets: ["tauric"],

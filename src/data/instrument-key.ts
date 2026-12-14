@@ -29,7 +29,7 @@ export function parseInstrument(key: string): ParsedInstrument {
 
 /** What each kind's identifier looks like, as the API spells it once parsed. */
 const IDENTIFIERS: Record<InstrumentKind, RegExp> = {
-  security: /^([A-Z0-9]{2,6}:)?[A-Z0-9][A-Z0-9.-]{0,14}$/,
+  security: /^([A-Z0-9]{2,6}:)?[A-Z0-9][A-Z0-9.&-]{0,14}$/,
   future: /^([A-Z0-9]{2,6}:)?[A-Z0-9]{1,6}$/,
   fx: /^[A-Z]{6}$/,
   crypto: /^[A-Z0-9]{1,15}-[A-Z0-9]{2,10}$/,

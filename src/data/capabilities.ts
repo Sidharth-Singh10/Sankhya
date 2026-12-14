@@ -756,6 +756,8 @@ export type InstrumentMatch = {
   /** What it is: "stock", "etf", "future", "spot", "index", "economic", ... */
   type?: string | null;
   listing_state?: string | null;
+  /** The ISIN, when the source lists it (Indian listings carry one). */
+  isin?: string | null;
   serves: Capability[];
 };
 export interface Instruments {

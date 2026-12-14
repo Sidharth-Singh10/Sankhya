@@ -35,6 +35,15 @@ const NEXT: ReadonlySet<DataErrorKind> = new Set([
  */
 const BATCHES: ReadonlySet<string> = new Set(["quotes.many"]);
 
+/**
+ * Capabilities whose answers are joined: each source names the instruments (or series) it has, and one
+ * found by a source is as useful as the same one found by another.
+ */
+const MERGED: { readonly [Name in Capability]?: readonly string[] } = {
+  instruments: ["search"],
+  macroSeries: ["search"],
+};
+
 /** Each capability's name as a sentence starts it. */
 export const CAPABILITY_LABELS: { readonly [Name in Capability]: string } = {
   quotes: "Quotes",
@@ -127,6 +136,8 @@ async function call(
     );
   }
   const signal = (args.at(-1) as { signal?: AbortSignal } | undefined)?.signal;
+  // A joined answer asks every source; an instrument one names is a find the others may not repeat.
+  if (MERGED[capability]?.includes(method)) return together(serving, method, args, signal);
   const failed: { source: string; error: DataError }[] = [];
   for (const [index, { source, implementation, syncs }] of serving.entries()) {
     const fn = implementation[method] as Method;
@@ -164,6 +175,65 @@ async function call(
     source: failed.map((f) => f.source).join(" and "),
     code: "every_source_failed",
   });
+}
+
+/**
+ * Every source's answer joined, in the chain's order, each instrument once: a listing's key is the
+ * same whichever source found it, so the first names it and the rest are left out. A source that
+ * failed while another answered is said in a note; when none answered, their failures are.
+ */
+async function together(
+  chain: readonly Link[],
+  method: string,
+  args: unknown[],
+  signal: AbortSignal | undefined,
+): Promise<Sourced<unknown>> {
+  const answers = await Promise.allSettled(
+    chain.map(({ implementation }) => (implementation[method] as Method).apply(implementation, args)),
+  );
+  const found: { source: string; data: unknown[] }[] = [];
+  const failed: { source: string; error: DataError }[] = [];
+  answers.forEach((answer, i) => {
+    const source = chain[i]?.source ?? "";
+    if (answer.status === "fulfilled") found.push({ source, data: answer.value as unknown[] });
+    else failed.push({ source, error: asDataError(answer.reason) });
+  });
+  if (!found.length) {
+    const last = failed.at(-1);
+    if (!last)
+      throw new DataError("unavailable", message("data.notAvailable", { capability: "Instruments" }), {
+        source: "Instruments",
+      });
+    if (failed.length === 1) throw last.error;
+    throw new DataError(last.error.kind, failed.map(attempt).join("; "), {
+      ...last.error.details,
+      source: failed.map((one) => one.source).join(" and "),
+      code: "every_source_failed",
+    });
+  }
+  const seen = new Set<string>();
+  const data = found.flatMap(({ data }) =>
+    data.filter((one) => {
+      const key = (one as { key?: string }).key;
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }),
+  );
+  const source = found.map((one) => one.source).join(" and ");
+  return {
+    data,
+    source,
+    notes: failed.length && !signal?.aborted ? [fellBack(failed, source)] : [],
+    after: failed.map((one) => one.source),
+  };
+}
+
+/** A thrown value as the data error the notes are written from. */
+function asDataError(cause: unknown): DataError {
+  return cause instanceof DataError
+    ? cause
+    : new DataError("unavailable", errorText(cause), { source: "Instruments" });
 }
 
 /**
